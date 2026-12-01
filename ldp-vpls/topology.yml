@@ -172,11 +172,11 @@ links:
       name: vce2-5->vr7
       ipv4: 10.10.10.25/24
   - vr8:
-      ifindex: 6
+      ifindex: 5
       name: vr8->vce3-1
       ipv4: False
     vce3-1:
-      ifindex: 6
+      ifindex: 5
       name: vce3-1->vr8
       ipv4: 10.10.10.31/24
 

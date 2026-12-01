@@ -24,7 +24,9 @@ Config on each lab pulled from device using `get_junos_config.sh`.
 
 ## netlab Defaults
 
-Labs that use netlab's `isis` or `bgp` modules get the settings below unless the topology overrides them. Source: [IS-IS module](https://netlab.tools/module/isis/), [BGP module](https://netlab.tools/module/bgp/).
+Labs that use netlab's `isis` or `bgp` modules get the settings below unless the topology overrides them.
+
+Source: [IS-IS module](https://netlab.tools/module/isis/), [BGP module](https://netlab.tools/module/bgp/).
 
 ### Module selection
 
