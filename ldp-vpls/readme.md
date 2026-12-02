@@ -30,7 +30,7 @@
 | vR7 | ge-0/0/5     | vCE2-5 | ge-0/0/5     | 10.10.10.25/24 |
 | vR8 | ge-0/0/5     | vCE3-1 | ge-0/0/5     | 10.10.10.31/24 |
 
-Brings up IS-IS, LDP and iBGP (AS 65000) in the core with vRR reflecting to the PEs. The CEs come up with their 10.10.10.0/24 addresses on untagged ports. The PE attachment circuits have **no** configuration, and there is **no** VPLS yet.
+Brings up IS-IS, LDP and iBGP (AS 65000) in the core with vRR reflecting to the PEs. The CEs come up with their 10.10.10.0/24 addresses on untagged ports.
 
 ```
 netlab up
@@ -65,36 +65,23 @@ show route forwarding-table family vpls
 ```
 
 > [!Tips]
-> LDP VPLS (vR1 shown; use each PE's CE-facing interface and the other three PE loopbacks as neighbors):
-```
-delete interfaces ge-0/0/5 unit 0
-set interfaces ge-0/0/5 encapsulation ethernet-vpls
-set interfaces ge-0/0/5 unit 0 family vpls
-set protocols ldp interface lo0.0
-set routing-instances blue-vpls instance-type vpls
-set routing-instances blue-vpls interface ge-0/0/5.0
-set routing-instances blue-vpls protocols vpls vpls-id 100
-set routing-instances blue-vpls protocols vpls no-tunnel-services
-set routing-instances blue-vpls protocols vpls neighbor 172.16.0.2
-set routing-instances blue-vpls protocols vpls neighbor 172.16.0.7
-set routing-instances blue-vpls protocols vpls neighbor 172.16.0.8
-```
-> `ldp interface lo0.0` lets the PEs form targeted LDP sessions to each other's loopbacks, which carry the pseudowire labels.
+> **Task 1 - underlay**
+> - Each PE's `inet.3` should have a `/32` route to every other PE's loopback. If one is missing, check the IS-IS adjacencies first, then the LDP neighbors on that path.
+> - `ping mpls ldp <loopback>` tests the label-switched path itself, not just IP reachability.
 
-> Flood filter on vR8 (BUM from vCE3-1 only):
-```
-set firewall policer bum-1m if-exceeding bandwidth-limit 1m burst-size-limit 15k
-set firewall policer bum-1m then discard
-set firewall family vpls filter vce3-1-bum term vce3-1 from interface ge-0/0/5.0
-set firewall family vpls filter vce3-1-bum term vce3-1 then policer bum-1m
-set firewall family vpls filter vce3-1-bum term vce3-1 then count vce3-1-bum
-set firewall family vpls filter vce3-1-bum term default then accept
-set routing-instances blue-vpls forwarding-options family vpls flood input vce3-1-bum
-```
-> A flood filter only sees flooded (BUM) traffic, so it does not need to match on traffic type. To generate broadcasts, run `clear arp` on the CEs and ping again.
+> **Task 2 - VPLS**
+> - An untagged attachment circuit means the **whole physical port** belongs to the VPLS. Look at which interface encapsulation fits that, and which protocol family the logical unit needs.
+> - Look at the port's existing configuration before you change it. Leftover units, VLAN IDs or VLAN tagging on ge-0/0/5 will conflict with a VPLS encapsulation. Starting from a clean port is easier than removing pieces one at a time.
+> - FEC 128 pseudowire labels are exchanged over **targeted** LDP sessions between PE loopbacks, not over the link sessions you verified in Task 1. Think about what LDP needs before it will form a session to a loopback that isn't directly connected.
+> - LDP-signaled VPLS has no autodiscovery: each PE needs every other PE listed as a neighbor (a full mesh), and the `vpls-id` must match everywhere.
+> - `show vpls connections` gives each pseudowire a status code. The legend at the top of the output tells you what a non-`Up` code means; `OL` (no outgoing label) usually points to signaling.
 
-> MAC limits on vR8:
-```
-set routing-instances blue-vpls protocols vpls mac-table-size 3 packet-action drop
-set routing-instances blue-vpls protocols vpls interface ge-0/0/5.0 interface-mac-limit 1 packet-action drop
-```
+> **Task 3 - flood filter**
+> - VPLS has its own firewall family. A filter can be applied to an attachment circuit, or to the instance's **flooded** traffic only. Think about which of those already restricts the filter to BUM traffic, so you don't have to match on the traffic type.
+> - Only BUM traffic from vCE3-1 should be policed. Think about which match condition separates vCE3-1's traffic from what arrives over the pseudowires, and make sure everything else is still accepted.
+> - To generate broadcasts, run `clear arp` on a CE and ping again, then watch the filter counters on vR8.
+
+> **Task 4 - MAC limits**
+> - Count how many MAC addresses vR8 has to learn for every CE to reach every other CE, then compare that with the limit.
+> - The CE that loses connectivity depends on the order in which vR8 learns the MACs. `clear vpls mac-table instance blue-vpls` resets the table, so you can repeat the test and watch which MAC is left out.
+> - There are two kinds of limit: one for the whole instance and one per attachment circuit. Each has its own action for what happens once it's reached.
