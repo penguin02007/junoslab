@@ -92,18 +92,26 @@ set routing-instances blue-vpls protocols vpls neighbor 172.16.0.2
 set routing-instances blue-vpls protocols vpls neighbor 172.16.0.7
 ```
 
+> The workbook's LDP VPLS example also sets `vlan-id all` and `protocols vpls encapsulation-type ethernet-vlan`. Those are for **tagged** (`vlan-vpls`) attachment circuits. This lab's attachment circuits are untagged (`ethernet-vpls`), so neither is needed and the encapsulation type stays at its default, `ethernet`.
+
 ### Verification - any PE
 
-* `show ldp session` lists targeted sessions to the other three PE loopbacks, all `Operational`.
+* `show ldp neighbor` lists the other three PE loopbacks with interface `lo0.0`: these are the extended (targeted) LDP neighbors.
+* `show ldp session` lists sessions to the other three PE loopbacks, all `Operational`.
+* `show ldp database l2circuit session <PE>` shows an input and an output label for `VC 100` with each remote PE: the FEC 128 labels for `vpls-id 100`.
 * `show vpls connections` shows the local interface `ge-0/0/5.0` and three neighbors, each with status `Up` and its own `lsi` interface.
 * After the CEs ping each other, the MAC table holds four MACs: one learned on `ge-0/0/5.0` and three learned on `lsi` interfaces.
 
 ```
+show ldp neighbor
 show ldp session
-show ldp database session 172.16.0.8
+show ldp database l2circuit session 172.16.0.8
 show vpls connections instance blue-vpls
 show vpls mac-table instance blue-vpls
+show route forwarding-table family vpls
 ```
+
+`show route forwarding-table family vpls` lists the local interface, the `lsi` interfaces and the learned MACs. The `default` destination is used for frames classified as BUM, which are flooded to all interfaces.
 
 ### Verification - CEs
 
@@ -160,11 +168,23 @@ show vpls statistics instance blue-vpls
 
 ## Task 4: MAC limits on vR8
 
-### 4.1 Instance MAC table limited to 3
+### 4.1 Instance MAC table limited to 16
+
+By default, each VPLS instance can hold 512 MAC addresses, and once the table is full, frames with an unknown source MAC are **flooded**. `packet-action drop` changes that to dropping them.
+
+16 is the smallest `mac-table-size` Junos accepts. The instance's default per-interface limit (`interface-mac-limit`) is 1024, and Junos won't commit a per-interface limit larger than the table size. Set the instance-level `interface-mac-limit` to 16 or less at the same time:
 
 ```
 # vR8
-set routing-instances blue-vpls protocols vpls mac-table-size 3 packet-action drop
+set routing-instances blue-vpls protocols vpls mac-table-size 16
+set routing-instances blue-vpls protocols vpls interface-mac-limit 16
+set routing-instances blue-vpls protocols vpls mac-table-size packet-action drop
+```
+
+Without the second line, the commit fails with:
+
+```
+Interface mac limit (1024) is more than the mac table size (16) for blue-vpls
 ```
 
 ```
@@ -174,9 +194,11 @@ show vpls mac-table instance blue-vpls
 show vpls mac-table instance blue-vpls count
 ```
 
-**Which CE loses connectivity, and why:** the VPLS domain has four MACs (one per CE), and vR8 must learn all four: vCE3-1 locally on `ge-0/0/5.0`, and the other three over their `lsi` pseudowires. With room for only 3 entries and `packet-action drop`, the first three source MACs vR8 sees fill the table, and frames from the fourth source MAC are dropped on vR8 instead of being flooded. The CE whose MAC was learned **last** loses connectivity through vR8: it can no longer reach vCE3-1, and vCE3-1 can no longer reach it. The other CEs keep talking to each other, because their traffic doesn't depend on vR8's table except to reach vCE3-1.
+**Which CE loses connectivity, and why:** none. The VPLS domain has only four MACs, one per CE, and vR8 learns all four: vCE3-1 locally on `ge-0/0/5.0`, and the other three over their `lsi` pseudowires. Four entries are well under the 16-entry limit, so no source MAC is dropped and every CE can still ping every other CE.
 
-Which CE that is depends on the order the MACs were learned. After `clear vpls mac-table`, it is the CE that sends traffic through vR8 last. Use `show vpls mac-table instance blue-vpls` to find the three learned MACs; the missing MAC belongs to the CE that loses connectivity. `show vpls mac-table instance blue-vpls count` shows the table at its limit.
+The table would only fill once vR8 sees more than 16 source MACs, for example a switch with many hosts behind one CE. With `packet-action drop`, vR8 would then drop frames from each new source MAC instead of learning it and flooding the frames. Hosts already in the table would keep working; new ones would lose connectivity through vR8.
+
+`show vpls mac-table instance blue-vpls count` shows 4 entries, against a limit of 16.
 
 ### 4.2 vCE3-1 attachment circuit limited to 1 MAC
 
@@ -191,7 +213,8 @@ vCE3-1 has a single MAC on ge-0/0/5, so this limit does not affect its traffic. 
 
 ```
 # vR8
-set routing-instances blue-vpls protocols vpls mac-table-size 100 packet-action drop
+set routing-instances blue-vpls protocols vpls mac-table-size 100
+set routing-instances blue-vpls protocols vpls interface-mac-limit 100
 ```
 
 ```
@@ -200,7 +223,8 @@ clear vpls mac-table instance blue-vpls
 show vpls mac-table instance blue-vpls count
 ```
 
-* The count returns to 4 MACs: 1 local and 3 remote.
+* The count is still 4 MACs (1 local, 3 remote); only the limit has changed.
+* `interface-mac-limit` is raised with the table, to the same value, so no single interface is limited below the table size. `packet-action drop` from 4.1 stays in place.
 * All CEs can ping each other again (repeat the Task 2 CE pings).
 
 ## Final vR8 `blue-vpls` configuration
@@ -220,7 +244,9 @@ set routing-instances blue-vpls interface ge-0/0/5.0
 set routing-instances blue-vpls forwarding-options family vpls flood input vce3-1-bum
 set routing-instances blue-vpls protocols vpls vpls-id 100
 set routing-instances blue-vpls protocols vpls no-tunnel-services
-set routing-instances blue-vpls protocols vpls mac-table-size 100 packet-action drop
+set routing-instances blue-vpls protocols vpls mac-table-size 100
+set routing-instances blue-vpls protocols vpls mac-table-size packet-action drop
+set routing-instances blue-vpls protocols vpls interface-mac-limit 100
 set routing-instances blue-vpls protocols vpls interface ge-0/0/5.0 interface-mac-limit 1 packet-action drop
 set routing-instances blue-vpls protocols vpls neighbor 172.16.0.1
 set routing-instances blue-vpls protocols vpls neighbor 172.16.0.2

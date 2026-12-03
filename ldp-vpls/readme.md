@@ -42,10 +42,10 @@ netlab up
 
 2. Configure an LDP-signaled VPLS (RFC 4762, FEC 128) instance `blue-vpls` with `vpls-id 100` on vR1, vR2, vR7 and vR8. Connect vCE2-1, vCE2-2, vCE2-5 and vCE3-1 with **untagged** attachment circuits. Every CE must be able to ping every other CE in 10.10.10.0/24.
 
-3. On vR8, configure a flood filter that polices broadcast, unknown-unicast and multicast (BUM) traffic received from vCE3-1 to 1 Mbps. BUM traffic from the other CEs must not be affected.
+3. Configure a flood filter that polices broadcast, unknown-unicast and multicast (BUM) traffic received from vCE3-1 to 1 Mbps. BUM traffic from the other CEs must not be affected.
 
-4. Configure MAC limits on vR8:
-   - Limit the `blue-vpls` MAC table to 3 entries and drop frames from new source MACs once the table is full. Find out which CE loses connectivity through vR8 and explain why.
+4. Configure MAC limits for CE3-1:
+   - Limit the `blue-vpls` MAC table to 16 entries and drop frames from new source MACs once the table is full. Find out which CE loses connectivity through vR8 and explain why.
    - Limit the vCE3-1 attachment circuit to 1 MAC address.
    - Raise the table size again and confirm that all CEs can ping each other.
 
@@ -66,12 +66,12 @@ show route forwarding-table family vpls
 
 > [!Tips]
 > **Task 1 - underlay**
-> - Each PE's `inet.3` should have a `/32` route to every other PE's loopback. If one is missing, check the IS-IS adjacencies first, then the LDP neighbors on that path.
-> - `ping mpls ldp <loopback>` tests the label-switched path itself, not just IP reachability.
+> - Each PE's `inet.3` should have a `/32` route to every other PE's loopback. Check IS-IS adjacencies if it is missing, then  LDP neighbors.
+
 
 > **Task 2 - VPLS**
 > - An untagged attachment circuit means the **whole physical port** belongs to the VPLS. Look at which interface encapsulation fits that, and which protocol family the logical unit needs.
-> - Look at the port's existing configuration before you change it. Leftover units, VLAN IDs or VLAN tagging on ge-0/0/5 will conflict with a VPLS encapsulation. Starting from a clean port is easier than removing pieces one at a time.
+> - Leftover VLAN tagging will conflict with a VPLS encapsulation. Starting from a clean port is easier than removing pieces one at a time.
 > - FEC 128 pseudowire labels are exchanged over **targeted** LDP sessions between PE loopbacks, not over the link sessions you verified in Task 1. Think about what LDP needs before it will form a session to a loopback that isn't directly connected.
 > - LDP-signaled VPLS has no autodiscovery: each PE needs every other PE listed as a neighbor (a full mesh), and the `vpls-id` must match everywhere.
 > - `show vpls connections` gives each pseudowire a status code. The legend at the top of the output tells you what a non-`Up` code means; `OL` (no outgoing label) usually points to signaling.
