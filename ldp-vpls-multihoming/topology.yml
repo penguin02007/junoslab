@@ -67,15 +67,15 @@ nodes:
       ipv4: 172.16.0.8/32
   # Customer C6 CEs: no routing modules, tagged VLAN units from ce-vlans.j2
   vce6-1:
-    id: 161
+    id: 61
     mgmt.ifname: fxp0
     config: [ ce-vlans ]
   vce6-2:
-    id: 162
+    id: 62
     mgmt.ifname: fxp0
     config: [ ce-vlans ]
   vce6-3:
-    id: 163
+    id: 63
     mgmt.ifname: fxp0
     config: [ ce-vlans ]
 
