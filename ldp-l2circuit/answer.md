@@ -128,6 +128,7 @@ All pings must succeed. Each VLAN is a separate point-to-point circuit. For exam
 |---------|-------|
 | No targeted LDP neighbor; circuit status `OL` (no outgoing label) | `protocols ldp interface lo0.0` missing on one of the PEs |
 | Circuit status `OL` while the targeted LDP session is up | `virtual-circuit-id` differs between the two ends |
+| Circuit status `OL`; `show l2circuit connections` lists a neighbor that isn't a PE loopback (for example `172.0.16.1`) | Mistyped `neighbor` address under `protocols l2circuit`. No targeted LDP session can form to it, so no label arrives |
 | Circuit status `NC` (interface encapsulation not CCC/TCC) | `encapsulation vlan-ccc` missing on the unit |
 | Circuit status `VM` (VLAN ID mismatch) | The units at the two ends use different VLAN IDs |
 | Commit error on ge-0/0/5 | Old units left on the port, or `encapsulation vlan-ccc` on a unit without `flexible-ethernet-services` on the port |
@@ -151,7 +152,7 @@ show ldp database session 172.16.0.1 l2circuit extensive
 * Label values are allocated dynamically, so yours will differ, but vR1's incoming label must equal vR8's outgoing label for VC 512, and the other way round.
 * Negotiated parameters, which must match on both ends:
   - `CtrlWord` in the prefix and `Negotiated control-word: Yes`: the control word is in use.
-  - `MTU: 1492`. netlab sets `mtu 1514` on ge-0/0/5. The l2circuit MTU signaled in LDP is lower than the interface MTU, because Junos subtracts the Ethernet header and the VLAN tags allowed on a `flexible-vlan-tagging` port.
+  - `MTU: 1492`. netlab sets `mtu 1514` on ge-0/0/5. The l2circuit MTU signaled in LDP is the interface MTU minus 22 bytes: the 14-byte Ethernet header and two 4-byte VLAN tags (a `flexible-vlan-tagging` port allows two). 1514 - 14 - 4 - 4 = 1492.
   - `Requested VLAN ID: 512`.
 
 ## Task 5: MTU mismatch
@@ -163,13 +164,29 @@ commit
 run show l2circuit connections
 ```
 
-**What happens and why:** vR8 now advertises a larger MTU in its label mappings for VC 512 and VC 514, while vR1 and vR7 still advertise 1500. Both ends of an l2circuit must signal the same MTU, so both circuits go down with status `MM` (MTU mismatch), and vCE4-2 loses connectivity on VLANs 512 and 514. VC 513 (vR1 - vR7) isn't affected.
+**What happens and why:** vR8 advertises a larger MTU in its label mappings for VC 512 and VC 514, (1978) while vR1 and vR7 still advertise 1492. Both ends of an l2circuit must signal the same MTU, so both circuits go down with status `MM` (MTU mismatch), and vCE4-2 loses connectivity on VLANs 512 and 514. VC 513 (vR1 - vR7) isn't affected.
 
 ```
 show ldp database session 172.16.0.1 l2circuit extensive
 ```
 
-On vR8 this shows the different MTU values in the input and output label databases for VC 512.
+On vR8 this shows the different MTU values in the input and output label databases for VC 512:
+
+```
+Input label database, 172.16.0.8:0--172.16.0.1:0
+ 299904      L2CKT CtrlWord VLAN VC 512
+            MTU: 1492 Requested VLAN ID: 512 ...
+Output label database, 172.16.0.8:0--172.16.0.1:0
+ 299840      L2CKT CtrlWord VLAN VC 512
+            MTU: 1978 Requested VLAN ID: 512 ...
+```
+
+* **Output (vR8 advertises):** 2000 - 14 (Ethernet header) - 4 - 4 (two VLAN tags) = **1978**.
+* **Input (vR1 advertises):** 1514 - 14 - 4 - 4 = **1492**.
+
+Label values will differ in your lab; the MTU values won't.
+
+If you add `ignore-mtu-mismatch` on vR8 only, vR8 shows VC 512 and VC 514 as `Up`, but vR1 and vR7 still show `MM`, and vCE4-2 still can't ping. Each PE checks the MTU on its own, so both ends need the option.
 
 **Fix without changing the interface MTU:** tell the PEs to ignore the MTU mismatch, on both ends of each affected circuit:
 
