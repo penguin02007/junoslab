@@ -1,0 +1,24 @@
+{# Tagged VLAN units on the C4 CE-facing port (ge-0/0/5).
+   One /24 per l2circuit: 10.4.<site pair>.<site>, e.g. VLAN 512 = S1-S2 = 10.4.12.0/24. #}
+{% set ce_vlans = {
+  'vce4-1': [ [512, '10.4.12.1/24'], [513, '10.4.13.1/24'] ],
+  'vce4-2': [ [512, '10.4.12.2/24'], [514, '10.4.23.2/24'] ],
+  'vce4-3': [ [513, '10.4.13.3/24'], [514, '10.4.23.3/24'] ],
+} %}
+interfaces {
+    ge-0/0/5 {
+        vlan-tagging;
+        unit 0 {
+            vlan-id 4093;
+        }
+{% for vlan, addr in ce_vlans[inventory_hostname] %}
+        unit {{ vlan }} {
+            description "C4 VLAN {{ vlan }}";
+            vlan-id {{ vlan }};
+            family inet {
+                address {{ addr }};
+            }
+        }
+{% endfor %}
+    }
+}
