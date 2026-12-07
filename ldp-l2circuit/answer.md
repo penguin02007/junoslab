@@ -27,7 +27,7 @@ ping mpls ldp 172.16.0.7 count 3
 ```
 # vR1 - VLANs 512, 513
 delete interfaces ge-0/0/5
-set interfaces ge-0/0/5 vlan-tagging
+set interfaces ge-0/0/5 flexible-vlan-tagging
 set interfaces ge-0/0/5 encapsulation flexible-ethernet-services
 set interfaces ge-0/0/5 unit 512 encapsulation vlan-ccc
 set interfaces ge-0/0/5 unit 512 vlan-id 512
@@ -38,7 +38,7 @@ set interfaces ge-0/0/5 unit 513 vlan-id 513
 ```
 # vR8 - VLANs 512, 514
 delete interfaces ge-0/0/5
-set interfaces ge-0/0/5 vlan-tagging
+set interfaces ge-0/0/5 flexible-vlan-tagging
 set interfaces ge-0/0/5 encapsulation flexible-ethernet-services
 set interfaces ge-0/0/5 unit 512 encapsulation vlan-ccc
 set interfaces ge-0/0/5 unit 512 vlan-id 512
@@ -49,7 +49,7 @@ set interfaces ge-0/0/5 unit 514 vlan-id 514
 ```
 # vR7 - VLANs 513, 514
 delete interfaces ge-0/0/5
-set interfaces ge-0/0/5 vlan-tagging
+set interfaces ge-0/0/5 flexible-vlan-tagging
 set interfaces ge-0/0/5 encapsulation flexible-ethernet-services
 set interfaces ge-0/0/5 unit 513 encapsulation vlan-ccc
 set interfaces ge-0/0/5 unit 513 vlan-id 513
@@ -151,7 +151,7 @@ show ldp database session 172.16.0.1 l2circuit extensive
 * Label values are allocated dynamically, so yours will differ, but vR1's incoming label must equal vR8's outgoing label for VC 512, and the other way round.
 * Negotiated parameters, which must match on both ends:
   - `CtrlWord` in the prefix and `Negotiated control-word: Yes`: the control word is in use.
-  - `MTU: 1500`.
+  - `MTU: 1492`. netlab sets `mtu 1514` on ge-0/0/5. The l2circuit MTU signaled in LDP is lower than the interface MTU, because Junos subtracts the Ethernet header and the VLAN tags allowed on a `flexible-vlan-tagging` port.
   - `Requested VLAN ID: 512`.
 
 ## Task 5: MTU mismatch
@@ -201,7 +201,7 @@ VC 512 and VC 514 return to `Up`, and the CE pings from Task 3 succeed again.
 
 ```
 # vR1
-set interfaces ge-0/0/5 vlan-tagging
+set interfaces ge-0/0/5 flexible-vlan-tagging
 set interfaces ge-0/0/5 encapsulation flexible-ethernet-services
 set interfaces ge-0/0/5 unit 512 encapsulation vlan-ccc
 set interfaces ge-0/0/5 unit 512 vlan-id 512
@@ -215,7 +215,7 @@ set protocols l2circuit neighbor 172.16.0.7 interface ge-0/0/5.513 virtual-circu
 
 ```
 # vR8
-set interfaces ge-0/0/5 vlan-tagging
+set interfaces ge-0/0/5 flexible-vlan-tagging
 set interfaces ge-0/0/5 mtu 2000
 set interfaces ge-0/0/5 encapsulation flexible-ethernet-services
 set interfaces ge-0/0/5 unit 512 encapsulation vlan-ccc
@@ -231,7 +231,7 @@ set protocols l2circuit neighbor 172.16.0.7 interface ge-0/0/5.514 ignore-mtu-mi
 
 ```
 # vR7
-set interfaces ge-0/0/5 vlan-tagging
+set interfaces ge-0/0/5 flexible-vlan-tagging
 set interfaces ge-0/0/5 encapsulation flexible-ethernet-services
 set interfaces ge-0/0/5 unit 513 encapsulation vlan-ccc
 set interfaces ge-0/0/5 unit 513 vlan-id 513
