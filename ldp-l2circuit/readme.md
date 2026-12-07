@@ -35,7 +35,7 @@
 | 513  | S1 - S3    | vR1 - vR7 | vCE4-1 10.4.13.1/24, vCE4-3 10.4.13.3/24       |
 | 514  | S2 - S3    | vR8 - vR7 | vCE4-2 10.4.23.2/24, vCE4-3 10.4.23.3/24       |
 
-Brings up IS-IS, LDP and iBGP (AS 65000) in the core with vRR reflecting to the PEs. vR2 and vRR are transit only. The CEs come up with tagged units for VLANs 512-514 on ge-0/0/5 (from `ce-vlans.j2`). The PE attachment circuits have **no** configuration, and there are **no** l2circuits yet.
+Brings up IS-IS, LDP and iBGP (AS 65000) in the core with vRR reflecting to the PEs. vR2 and vRR are transit only. The CEs come up with tagged units for VLANs 512-514 on ge-0/0/5 (from `ce-vlans.j2`).
 
 ```
 netlab up
@@ -43,13 +43,13 @@ netlab up
 
 # Tasks
 
-1. Verify the MPLS underlay. vR1, vR7 and vR8 must each have an LDP label-switched path to the loopbacks of the other two PEs.
+1. Verify MPLS underlay. vR1, vR7 and vR8 must each have an LDP label-switched path to the loopbacks of the other two PEs.
 
-2. Configure the attachment circuits on vR1, vR7 and vR8. Each CE-facing port is tagged, and each VLAN on it is a separate Layer 2 cross-connect. Configure the port so that other units on it could later use a different encapsulation.
+2. Configure attachment circuits on vR1, vR7 and vR8. Each CE-facing port is tagged, and each VLAN on it is a separate Layer 2 cross-connect. Configure the port so that other units on it could later use a different encapsulation.
 
-3. Configure LDP-signaled l2circuits so that the three C4 sites are fully meshed, as shown in the VLAN table. Use the VLAN ID as the virtual circuit ID. Each CE must be able to ping the far end of every VLAN it has.
+3. Configure LDP-signaled l2circuits so that the three C4 sites are fully meshed, as shown in the VLAN table. Use the VLAN ID as the virtual circuit ID. Each CE must be able to ping the remote CE on each of its VLANs.
 
-4. On vR1, find the incoming and outgoing labels of the circuit for VLAN 512, and match them against vR8's view of the same circuit. Which MTU and control-word setting were negotiated?
+4. On vR1, find incoming and outgoing labels of the circuit for VLAN 512, and match them against vR8's view of the same circuit. Which MTU and control-word setting were negotiated?
 
 5. On vR8, set the MTU of ge-0/0/5 to 2000. Find out what happens to the circuits for VLAN 512 and 514 and why. Restore both circuits **without** changing the interface MTU back.
 
@@ -72,8 +72,7 @@ show ldp database session <PE loopback> l2circuit extensive
 > - `ping mpls ldp <loopback>` tests the label-switched path itself, not just IP reachability.
 
 > **Task 2 - attachment circuits**
-> - Look at ge-0/0/5 before you change it, and start from a clean port.
-> - The port needs VLAN tagging, and each unit needs an encapsulation that turns it into a VLAN circuit cross-connect. Look for a port-level encapsulation that allows a different encapsulation on each unit.
+> - The port needs VLAN tagging, and each unit needs an encapsulation that turns it into a VLAN circuit cross-connect. Look for port-level encapsulation that allows a different encapsulation on each unit.
 > - The CE side is already tagged. Check which VLAN IDs it uses (`show interfaces ge-0/0/5 terse` on the CE).
 
 > **Task 3 - l2circuits**

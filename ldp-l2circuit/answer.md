@@ -8,7 +8,7 @@
 
 ## Task 1: Verify underlay
 
-No configuration is needed. `netlab up` brings up IS-IS level 1, LDP on the core links and iBGP to vRR.
+Verify IS-IS level-1 adjacencies and LDP on the core links.
 
 ```
 show isis adjacency
@@ -22,7 +22,7 @@ ping mpls ldp 172.16.0.7 count 3
 
 ## Task 2: Attachment circuits
 
-`vlan-tagging` makes the port tagged. `encapsulation flexible-ethernet-services` allows a different encapsulation on each unit. Without it, `encapsulation vlan-ccc` at port level would force every unit on the port to be `vlan-ccc`. `vlan-ccc` on a unit makes that VLAN a circuit cross-connect, and it is the encapsulation used for both LDP and BGP L2VPNs.
+`encapsulation flexible-ethernet-services` allows a different encapsulation on each unit. Without it, `encapsulation vlan-ccc` at port level would force every unit on the port to be `vlan-ccc`. `vlan-ccc` on a unit makes that VLAN a circuit cross-connect, and it is the encapsulation used for both LDP and BGP L2VPNs.
 
 ```
 # vR1 - VLANs 512, 513
@@ -65,7 +65,9 @@ Each unit shows `ccc` as its protocol family.
 
 ## Task 3: l2circuits
 
-LDP l2circuits use targeted LDP sessions between PE loopbacks to exchange the virtual circuit labels, so `lo0.0` must be an LDP interface on every PE. Each circuit is configured under `protocols l2circuit` with the remote PE loopback as the neighbor, the local interface, and a `virtual-circuit-id` that matches on both ends.
+LDP l2circuits use targeted LDP sessions between PE loopbacks to exchange the virtual circuit labels, so `lo0.0` must be an LDP interface on every PE.
+
+Each circuit is configured under `protocols l2circuit` with the remote PE loopback as the neighbor, the local interface, and a `virtual-circuit-id` that matches on both ends.
 
 ```
 # vR1
@@ -118,7 +120,7 @@ ping 10.4.13.1 count 3
 ping 10.4.23.2 count 3
 ```
 
-All pings must succeed. Each VLAN is a separate point-to-point circuit, so for example vCE4-1 can't reach 10.4.23.0/24.
+All pings must succeed. Each VLAN is a separate point-to-point circuit. For example vCE4-1 cannot reach 10.4.23.0/24.
 
 ### Common mistakes
 
