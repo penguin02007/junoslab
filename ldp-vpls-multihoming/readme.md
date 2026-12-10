@@ -49,21 +49,21 @@ netlab up
 
 1. Verify the MPLS underlay. vR1, vR2, vR7 and vR8 must each have an LDP label-switched path to the loopbacks of the other three PEs.
 
-2. Configure the attachment circuits on vR1, vR2, vR7 and vR8. Each CE-facing port is tagged, and VLANs 700 and 701 must both be carried by the C6 VPLS. Configure the port so that other units on it could later use a different encapsulation.
+2. Configure the attachment circuits on vR1, vR2, vR7 and vR8. Each CE-facing port is tagged, and VLANs 700 and 701 must both be carried by the C6 VPLS.
 
 3. Configure an LDP-signaled VPLS instance `C6-vpls` with `vpls-id 700` that carries both VLANs and keeps MAC learning separate per VLAN. Signal the VLAN tag in the pseudowire encapsulation. Every CE must be able to ping every other CE on both VLANs.
    - Site S2 is dual-homed. Its connection through vR7 is the primary and must always be used by the other PEs while it is available.
    - No Layer 2 loop is allowed in the C6 VPLS. You cannot use Spanning Tree Protocol.
    - After a failure, the other PEs must wait 60 seconds before they switch back to vR7.
 
-4. Look at the pseudowire state on each PE:
+4. Look at pseudowire state on each PE:
    - What status does vR1 show for each of its three neighbors, and what status does vR8 show for its neighbors? Explain each status.
    - Compare the LDP label databases between vR1 and vR8. Which side withholds a label, and why?
    - Why must vR7 and vR8 **not** be configured as VPLS neighbors of each other?
 
-5. Test the redundancy. Take vR7 out of the C6 VPLS, confirm that vCE6-2 stays reachable through vR8, then restore vR7 and observe the switch back.
+5. Test redundancy. Take vR7 out of C6 VPLS, confirm that vCE6-2 stays reachable through vR8, then restore vR7 and observe the switch back.
 
-6. Limit the C6 MAC table to 100 entries on every PE. When the limit is reached, frames from new source MAC addresses must be dropped, not flooded.
+6. Limit C6 MAC table to 100 entries on every PE. When the limit is reached, frames from new source MAC addresses must be dropped, not flooded.
 
 > [!IMPORTANT]
 > vMX has no tunnel services PIC. Configure `no-tunnel-services` in the VPLS instance, or the pseudowires will not come up.
@@ -90,11 +90,9 @@ show route forwarding-table family vpls
 > - The CE side is already tagged. Check which VLAN IDs it uses (`show interfaces terse` on the CE).
 
 > **Task 3 - VPLS**
-> - One instance can carry several VLANs and still learn MACs separately for each one. Look at the `vlan-id` options of a VPLS routing instance.
+> - One instance can carry several VLANs and still learn MACs separately for each one.
 > - Without that option, the instance commits but puts both VLAN units in one flooding domain, so a PE floods a VLAN 701 frame out of its local VLAN 700 unit, back towards the CE. With vCE6-2 bridging both uplinks, that becomes a forwarding loop through vR7 and vR8, even when the pseudowires are correct. Symptoms: pseudowires `Up` but CE pings fail, thousands of pps on the CE-facing units (`show interfaces ge-0/0/5.700 statistics detail`), and remote CE MACs learned on a PE's local interface instead of an `lsi` (`show vpls mac-table`).
-> - The default pseudowire encapsulation is `ethernet`. Think about which encapsulation type signals the VLAN tag, and remember it has to match on every PE.
-> - LDP VPLS has no autodiscovery, so the mesh of neighbors is built by hand. There is also no site preference as in BGP VPLS: the choice between vR7 and vR8 is made on the **remote** PEs.
-> - vCE6-2 forwards frames between its two uplinks. Think about what happens to a broadcast if vR7 and vR8 both forward C6 traffic at the same time.
+> - LDP VPLS has no autodiscovery, so mesh of neighbors is built by hand. There is also no site preference as in BGP VPLS: the choice between vR7 and vR8 is made on the **remote** PEs.
 
 > **Task 4 - pseudowire state**
 > - The legend at the top of `show vpls connections` explains every status code.
@@ -102,8 +100,7 @@ show route forwarding-table family vpls
 > - Remember that split horizon stops a PE from forwarding between pseudowires, but not between a pseudowire and a local interface.
 
 > **Task 5 - redundancy**
-> - Deactivating the routing instance on vR7 is enough to simulate its failure. `rollback 1` brings it back.
-> - Ping from vCE6-1 to vCE6-2 during the test, and keep watching vR1 for a minute after you restore vR7.
+> - Ping from vCE6-1 to vCE6-2 during the test, and keep watching vR1 for a minute after restore vR7.
 
 > **Task 6 - MAC limits**
 > - There is a limit for the whole instance and one per interface, and the per-interface limit can't be larger than the instance table.

@@ -124,10 +124,6 @@ show vpls mac-table instance C6-vpls
 show route forwarding-table family vpls
 ```
 
-* `show ldp neighbor` on vR1 lists 172.16.0.2, 172.16.0.7 and 172.16.0.8 on interface `lo0.0`: these are the extended (targeted) LDP neighbors. vR1 forms a session to vR8 because vR8 is configured as its backup neighbor.
-* `show vpls connections` on vR1 and vR2: the other single-homed PE and vR7 are `Up`, each with its own `lsi` interface. vR8 is `BK`.
-* `show vpls connections` on vR7: 172.16.0.1 and 172.16.0.2 are `Up`.
-* `show vpls connections` on vR8: 172.16.0.1 and 172.16.0.2 are `OL`.
 * After the CE pings, the MAC table on vR1 has entries for each VLAN separately: the vCE6-1 MAC on `ge-0/0/5.700` / `.701`, and the vCE6-2 and vCE6-3 MACs on the `lsi` interfaces to vR7 and vR2.
 * The `default` destination in `show route forwarding-table family vpls` is used for BUM frames, which are flooded to every interface in the instance.
 
