@@ -2,26 +2,7 @@
 
 # Diagram
 
-```
-  +---------------------------------------------------------------------------------------------------+
-  |                                                                                                   |
-  |  MPLS core: BGP AS 65000 over Route Reflector                                                     |
-  |             IS-IS area 49.0001, level-1 only | LDP                                                |
-  |  VPLS:      10.10.10.0/24, untagged CE port                                                       |
-  | lo0:        172.16.0.X                                                                            |
-  |                                                                                                   |
-  |                                      vRR (lo0 .10)                                                |
-  |                    ge-0/0/8.206 /                     \ ge-0/0/9.207                              |
-  |                                /                       \                                          |
-  |   vCE2-1 ---ge-0/0/5--- vR1 (lo0 .1) ---ge-0/0/0--- vR2 (lo0 .2) ---ge-0/0/5--- vCE2-2            |
-  |   .21                    |  [PE]                          [PE]  |                       .22       |
-  |              ge-0/0/3.118|                                      |ge-0/0/4.127                     |
-  |                          |                                      |                                 |
-  |   vCE3-1 ---ge-0/0/5--- vR8 (lo0 .8) --ge-0/0/2.178-- vR7 (lo0 .7) ---ge-0/0/5--- vCE2-5          |
-  |   .31                       [PE]                          [PE]                          .25       |
-  |                                                                                                   |
-  +---------------------------------------------------------------------------------------------------+
-```
+![LDP-signaled VPLS lab topology](ldp-vpls.png)
 
 | PE  | PE interface | CE     | CE interface | CE address     |
 |-----|--------------|--------|--------------|----------------|
@@ -30,11 +11,7 @@
 | vR7 | ge-0/0/5     | vCE2-5 | ge-0/0/5     | 10.10.10.25/24 |
 | vR8 | ge-0/0/5     | vCE3-1 | ge-0/0/5     | 10.10.10.31/24 |
 
-Brings up IS-IS, LDP and iBGP (AS 65000) in the core with vRR reflecting to the PEs. The CEs come up with their 10.10.10.0/24 addresses on untagged ports.
-
-```
-netlab up
-```
+The lab runs IS-IS, LDP and iBGP (AS 65000) in the core, with vRR reflecting routes to the PEs. The CEs start with their 10.10.10.0/24 addresses on untagged ports.
 
 # Tasks
 

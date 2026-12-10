@@ -1,31 +1,8 @@
-# LDP-Signaled VPLS with a Dual-Homed Site
+# LDP-Signaled VPLS with Dual-Homed Site
 
 # Diagram
 
-```
-  +---------------------------------------------------------------------------------------------------+
-  |                                                                                                   |
-  |  MPLS core: BGP AS 65000 over Route Reflector                                                     |
-  |             IS-IS area 49.0001, level-1 only | LDP                                                |
-  |  C6 VPLS:   VLANs 700, 701 (tagged CE ports); site S2 dual-homed to vR7 and vR8                   |
-  |  lo0:       172.16.0.X                                                                            |
-  |                                                                                                   |
-  |                                      vRR (lo0 .10)                                                |
-  |                    ge-0/0/8.206 /                     \ ge-0/0/9.207                              |
-  |                                /                       \                                          |
-  |   vCE6-1 ---ge-0/0/5--- vR1 (lo0 .1) ---ge-0/0/0--- vR2 (lo0 .2) ---ge-0/0/5--- vCE6-3            |
-  |   C6 S1                  |  [PE]                          [PE]  |                       C6 S3     |
-  |              ge-0/0/3.118|                                      |ge-0/0/4.127                     |
-  |                          |                                      |                                 |
-  |                         vR8 (lo0 .8) --ge-0/0/2.178-- vR7 (lo0 .7)                                |
-  |                          [PE]                           [PE]                                      |
-  |                  ge-0/0/5 \                             / ge-0/0/5                                |
-  |                            \                           /                                          |
-  |                    ge-0/0/6 +-------- vCE6-2 ---------+ ge-0/0/5                                  |
-  |                                       C6 S2                                                       |
-  |                                                                                                   |
-  +---------------------------------------------------------------------------------------------------+
-```
+![LDP-signaled VPLS with a dual-homed site lab topology](ldp-vpls-multihoming.png)
 
 | PE  | PE interface | CE     | Site | CE interface |
 |-----|--------------|--------|------|--------------|
@@ -39,11 +16,7 @@
 | 700  | 10.6.70.0/24   | .1         | .2 (irb.700)     | .3         |
 | 701  | 10.6.71.0/24   | .1         | .2 (irb.701)     | .3         |
 
-Brings up IS-IS, LDP and iBGP (AS 65000) in the core with vRR reflecting to the PEs. vRR is transit only. The CEs come up with tagged units for VLANs 700 and 701 (from `ce-vlans.j2`). vCE6-2 bridges both of its uplinks in each VLAN, like a customer switch with two uplinks, and has its addresses on IRB interfaces.
-
-```
-netlab up
-```
+The lab runs IS-IS, LDP and iBGP (AS 65000) in the core, with vRR reflecting routes to the PEs. vRR is transit only. The CEs start with tagged units for VLANs 700 and 701 (from `ce-vlans.j2`). vCE6-2 bridges both of its uplinks in each VLAN, like a customer switch with two uplinks, and has its addresses on IRB interfaces.
 
 # Tasks
 

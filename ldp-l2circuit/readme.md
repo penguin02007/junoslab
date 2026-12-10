@@ -1,27 +1,8 @@
-# LDP-Signaled L2VPN (l2circuit)
+# LDP-Signaled l2circuit
 
 # Diagram
 
-```
-  +---------------------------------------------------------------------------------------------------+
-  |                                                                                                   |
-  |  MPLS core: BGP AS 65000 over Route Reflector                                                     |
-  |             IS-IS area 49.0001, level-1 only | LDP                                                |
-  |  C4 L2VPN:  LDP l2circuits on VLANs 512, 513, 514 (tagged CE port ge-0/0/5)                       |
-  |  lo0:       172.16.0.X                                                                            |
-  |                                                                                                   |
-  |                                      vRR (lo0 .10)                                                |
-  |                    ge-0/0/8.206 /                     \ ge-0/0/9.207                              |
-  |                                /                       \                                          |
-  |   vCE4-1 ---ge-0/0/5--- vR1 (lo0 .1) ---ge-0/0/0--- vR2 (lo0 .2)                                  |
-  |   C4 S1                  |  [PE]                          [P]   |                                 |
-  |              ge-0/0/3.118|                                      |ge-0/0/4.127                     |
-  |                          |                                      |                                 |
-  |   vCE4-2 ---ge-0/0/5--- vR8 (lo0 .8) --ge-0/0/2.178-- vR7 (lo0 .7) ---ge-0/0/5--- vCE4-3          |
-  |   C4 S2                     [PE]                          [PE]                        C4 S3       |
-  |                                                                                                   |
-  +---------------------------------------------------------------------------------------------------+
-```
+![LDP-signaled l2circuit lab topology](ldp-l2circuit.png)
 
 | PE  | PE interface | CE     | Site | CE interface |
 |-----|--------------|--------|------|--------------|
@@ -35,11 +16,7 @@
 | 513  | S1 - S3    | vR1 - vR7 | vCE4-1 10.4.13.1/24, vCE4-3 10.4.13.3/24       |
 | 514  | S2 - S3    | vR8 - vR7 | vCE4-2 10.4.23.2/24, vCE4-3 10.4.23.3/24       |
 
-Brings up IS-IS, LDP and iBGP (AS 65000) in the core with vRR reflecting to the PEs. vR2 and vRR are transit only. The CEs come up with tagged units for VLANs 512-514 on ge-0/0/5 (from `ce-vlans.j2`).
-
-```
-netlab up
-```
+The lab runs IS-IS, LDP and iBGP (AS 65000) in the core, with vRR reflecting routes to the PEs. vR2 and vRR are transit only. The CEs start with tagged units for VLANs 512-514 on ge-0/0/5 (from `ce-vlans.j2`).
 
 # Tasks
 
