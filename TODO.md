@@ -2,9 +2,16 @@
 
 ## Connect VSCodium to netlab host over SSH
 
-VSCodium can't use Microsoft's Remote-SSH extension; use the Open VSX replacement.
+- [ ] VSCodium
+```
+codium --install-extension jeanp413.open-remote-ssh
+```
 
-- [ ] Install the **Open Remote - SSH** extension (`jeanp413.open-remote-ssh`) in VSCodium.
+- [ ] Microsoft VS Code
+```
+code --install-extension ms-vscode-remote.remote-ssh
+```
+
 - [ ] Add  netlab host to `~/.ssh/config`:
   ```
   Host netlab
