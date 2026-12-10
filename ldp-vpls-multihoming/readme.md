@@ -91,6 +91,7 @@ show route forwarding-table family vpls
 
 > **Task 3 - VPLS**
 > - One instance can carry several VLANs and still learn MACs separately for each one. Look at the `vlan-id` options of a VPLS routing instance.
+> - Without that option, the instance commits but puts both VLAN units in one flooding domain, so a PE floods a VLAN 701 frame out of its local VLAN 700 unit, back towards the CE. With vCE6-2 bridging both uplinks, that becomes a forwarding loop through vR7 and vR8, even when the pseudowires are correct. Symptoms: pseudowires `Up` but CE pings fail, thousands of pps on the CE-facing units (`show interfaces ge-0/0/5.700 statistics detail`), and remote CE MACs learned on a PE's local interface instead of an `lsi` (`show vpls mac-table`).
 > - The default pseudowire encapsulation is `ethernet`. Think about which encapsulation type signals the VLAN tag, and remember it has to match on every PE.
 > - LDP VPLS has no autodiscovery, so the mesh of neighbors is built by hand. There is also no site preference as in BGP VPLS: the choice between vR7 and vR8 is made on the **remote** PEs.
 > - vCE6-2 forwards frames between its two uplinks. Think about what happens to a broadcast if vR7 and vR8 both forward C6 traffic at the same time.

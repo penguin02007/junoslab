@@ -148,10 +148,12 @@ Repeat from vCE6-2 and vCE6-3. All pings must succeed, and there must be no dupl
 | Symptom | Cause |
 |---------|-------|
 | No targeted LDP neighbor; connections `OL` everywhere | `protocols ldp interface lo0.0` missing |
-| Connections down and no `lsi` interfaces created | `no-tunnel-services` missing (vMX has no tunnel PIC) |
+| Connections `NP` (interface h/w not present) and no `lsi` interfaces created | `no-tunnel-services` missing (vMX has no tunnel PIC) |
 | Connection `OL` to one PE while its targeted LDP session is up | `vpls-id` differs between the two PEs |
+| Connection `OL` on one end only, for example vR7 to vR1 | The far end doesn't list this PE as a `neighbor` (or `backup-neighbor`), so it never advertises a label. Make the neighbor lists match the table at the top |
 | Connection `EM` (encapsulation mismatch) | `encapsulation-type ethernet-vlan` set on one PE but not the other |
-| Commit error on the instance | Units without `vlan-vpls`, or `vlan-id all` missing with tagged units |
+| Commit error on the instance | Units without `vlan-vpls` |
+| Pseudowires `Up` but CE pings fail; thousands of pps in on ge-0/0/5.701 and out on ge-0/0/5.700 of vR7 and vR8; remote CE MACs learned on a PE's local interface | `vlan-id all` missing. The instance still commits, but both VLAN units share one flooding domain, so each PE floods frames between its local VLAN 700 and 701 units. vCE6-2 bridges both uplinks, which closes a loop through vR7 and vR8 |
 | `DUP!` pings, MACs moving on vCE6-2 (`show bridge mac-table`) | vR8 configured as a regular neighbor (no `backup-neighbor`) on vR1 or vR2, or vR7 and vR8 configured as neighbors of each other |
 
 ## Task 4: Pseudowire state
