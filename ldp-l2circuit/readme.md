@@ -1,8 +1,8 @@
-# LDP-Signaled L2VPN (l2circuit)
+# LDP-Signaled l2circuit
 
 # Diagram
 
-![LDP-signaled L2VPN (l2circuit) lab topology](ldp-l2circuit.png)
+![LDP-signaled l2circuit lab topology](ldp-l2circuit.png)
 
 | PE  | PE interface | CE     | Site | CE interface |
 |-----|--------------|--------|------|--------------|
