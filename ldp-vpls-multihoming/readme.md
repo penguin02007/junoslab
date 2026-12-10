@@ -4,33 +4,6 @@
 
 ![LDP-signaled VPLS with a dual-homed site lab topology](ldp-vpls-multihoming.png)
 
-Source: [ldp-vpls-multihoming.drawio](ldp-vpls-multihoming.drawio)
-
-```
-  +---------------------------------------------------------------------------------------------------+
-  |                                                                                                   |
-  |  MPLS core: BGP AS 65000 over Route Reflector                                                     |
-  |             IS-IS area 49.0001, level-1 only | LDP                                                |
-  |  C6 VPLS:   VLANs 700, 701 (tagged CE ports); site S2 dual-homed to vR7 and vR8                   |
-  |  lo0:       172.16.0.X                                                                            |
-  |                                                                                                   |
-  |                                      vRR (lo0 .10)                                                |
-  |                    ge-0/0/8.206 /                     \ ge-0/0/9.207                              |
-  |                                /                       \                                          |
-  |   vCE6-1 ---ge-0/0/5--- vR1 (lo0 .1) ---ge-0/0/0--- vR2 (lo0 .2) ---ge-0/0/5--- vCE6-3            |
-  |   C6 S1                  |  [PE]                          [PE]  |                       C6 S3     |
-  |              ge-0/0/3.118|                                      |ge-0/0/4.127                     |
-  |                          |                                      |                                 |
-  |                         vR8 (lo0 .8) --ge-0/0/2.178-- vR7 (lo0 .7)                                |
-  |                          [PE]                           [PE]                                      |
-  |                  ge-0/0/5 \                             / ge-0/0/5                                |
-  |                            \                           /                                          |
-  |                    ge-0/0/6 +-------- vCE6-2 ---------+ ge-0/0/5                                  |
-  |                                       C6 S2                                                       |
-  |                                                                                                   |
-  +---------------------------------------------------------------------------------------------------+
-```
-
 | PE  | PE interface | CE     | Site | CE interface |
 |-----|--------------|--------|------|--------------|
 | vR1 | ge-0/0/5     | vCE6-1 | S1   | ge-0/0/5     |
