@@ -1,4 +1,4 @@
-# LDP-Signaled VPLS with a Dual-Homed Site
+# LDP-Signaled VPLS with Dual-Homed Site
 
 # Diagram
 
