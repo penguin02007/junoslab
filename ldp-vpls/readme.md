@@ -2,6 +2,10 @@
 
 # Diagram
 
+![LDP-signaled VPLS lab topology](ldp-vpls.png)
+
+Source: [ldp-vpls.drawio](ldp-vpls.drawio)
+
 ```
   +---------------------------------------------------------------------------------------------------+
   |                                                                                                   |

@@ -2,6 +2,10 @@
 
 # Diagram
 
+![LDP-signaled VPLS with a dual-homed site lab topology](ldp-vpls-multihoming.png)
+
+Source: [ldp-vpls-multihoming.drawio](ldp-vpls-multihoming.drawio)
+
 ```
   +---------------------------------------------------------------------------------------------------+
   |                                                                                                   |

@@ -2,6 +2,10 @@
 
 # Diagram
 
+![LDP-signaled L2VPN (l2circuit) lab topology](ldp-l2circuit.png)
+
+Source: [ldp-l2circuit.drawio](ldp-l2circuit.drawio)
+
 ```
   +---------------------------------------------------------------------------------------------------+
   |                                                                                                   |
