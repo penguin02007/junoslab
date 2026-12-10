@@ -16,11 +16,7 @@
 | 513  | S1 - S3    | vR1 - vR7 | vCE4-1 10.4.13.1/24, vCE4-3 10.4.13.3/24       |
 | 514  | S2 - S3    | vR8 - vR7 | vCE4-2 10.4.23.2/24, vCE4-3 10.4.23.3/24       |
 
-Brings up IS-IS, LDP and iBGP (AS 65000) in the core with vRR reflecting to the PEs. vR2 and vRR are transit only. The CEs come up with tagged units for VLANs 512-514 on ge-0/0/5 (from `ce-vlans.j2`).
-
-```
-netlab up
-```
+The lab runs IS-IS, LDP and iBGP (AS 65000) in the core, with vRR reflecting routes to the PEs. vR2 and vRR are transit only. The CEs start with tagged units for VLANs 512-514 on ge-0/0/5 (from `ce-vlans.j2`).
 
 # Tasks
 

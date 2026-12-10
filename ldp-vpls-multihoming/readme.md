@@ -16,11 +16,7 @@
 | 700  | 10.6.70.0/24   | .1         | .2 (irb.700)     | .3         |
 | 701  | 10.6.71.0/24   | .1         | .2 (irb.701)     | .3         |
 
-Brings up IS-IS, LDP and iBGP (AS 65000) in the core with vRR reflecting to the PEs. vRR is transit only. The CEs come up with tagged units for VLANs 700 and 701 (from `ce-vlans.j2`). vCE6-2 bridges both of its uplinks in each VLAN, like a customer switch with two uplinks, and has its addresses on IRB interfaces.
-
-```
-netlab up
-```
+The lab runs IS-IS, LDP and iBGP (AS 65000) in the core, with vRR reflecting routes to the PEs. vRR is transit only. The CEs start with tagged units for VLANs 700 and 701 (from `ce-vlans.j2`). vCE6-2 bridges both of its uplinks in each VLAN, like a customer switch with two uplinks, and has its addresses on IRB interfaces.
 
 # Tasks
 

@@ -11,11 +11,7 @@
 | vR7 | ge-0/0/5     | vCE2-5 | ge-0/0/5     | 10.10.10.25/24 |
 | vR8 | ge-0/0/5     | vCE3-1 | ge-0/0/5     | 10.10.10.31/24 |
 
-Brings up IS-IS, LDP and iBGP (AS 65000) in the core with vRR reflecting to the PEs. The CEs come up with their 10.10.10.0/24 addresses on untagged ports.
-
-```
-netlab up
-```
+The lab runs IS-IS, LDP and iBGP (AS 65000) in the core, with vRR reflecting routes to the PEs. The CEs start with their 10.10.10.0/24 addresses on untagged ports.
 
 # Tasks
 
