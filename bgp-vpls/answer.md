@@ -71,7 +71,7 @@ show bgp neighbor 172.16.0.10 | match NLRI
 show bgp summary
 ```
 
-On a PE, `NLRI for this session` and `NLRI advertised by peer` both list `inet-unicast l2vpn-signaling`. If only one side has the family, it is missing from the negotiated list and no VPLS routes are exchanged.
+On a PE, `NLRI for this session` and `NLRI advertised by peer` both list `inet-unicast l2vpn` (Junos shows the `l2vpn signaling` family as `l2vpn`). If only one side has the family, it is missing from the negotiated list and no VPLS routes are exchanged.
 
 ## Task 4: BGP VPLS `C5-vpls`
 
