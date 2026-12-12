@@ -1,0 +1,71 @@
+{# Tagged VLAN units on the C5 CE-facing ports.
+   One /24 per VLAN, host = site number: VLAN 600 = 10.5.60.0/24, VLAN 601 = 10.5.61.0/24.
+   Single-homed CEs (vce5-1, vce5-3) put the address on the VLAN unit.
+   The dual-homed CE (vce5-2) bridges both uplinks per VLAN and puts the address on an IRB,
+   so it behaves like a switch with two uplinks: a loop is possible unless the PEs prevent it. #}
+{% set c5_sites = {
+  'vce5-1': { 'host': 1, 'ports': [ 'ge-0/0/5' ] },
+  'vce5-2': { 'host': 2, 'ports': [ 'ge-0/0/5', 'ge-0/0/6' ] },
+  'vce5-3': { 'host': 3, 'ports': [ 'ge-0/0/5' ] },
+} %}
+{% set c5_vlans = { 600: '10.5.60', 601: '10.5.61' } %}
+{% set site = c5_sites[inventory_hostname] %}
+{% if site.ports | length == 1 %}
+interfaces {
+    {{ site.ports[0] }} {
+        vlan-tagging;
+        unit 0 {
+            vlan-id 4093;
+        }
+{% for vlan, net in c5_vlans.items() %}
+        unit {{ vlan }} {
+            description "C5 VLAN {{ vlan }}";
+            vlan-id {{ vlan }};
+            family inet {
+                address {{ net }}.{{ site.host }}/24;
+            }
+        }
+{% endfor %}
+    }
+}
+{% else %}
+interfaces {
+{% for port in site.ports %}
+    {{ port }} {
+        flexible-vlan-tagging;
+        encapsulation flexible-ethernet-services;
+        unit 0 {
+            vlan-id 4093;
+        }
+{% for vlan in c5_vlans %}
+        unit {{ vlan }} {
+            description "C5 VLAN {{ vlan }} uplink";
+            encapsulation vlan-bridge;
+            vlan-id {{ vlan }};
+        }
+{% endfor %}
+    }
+{% endfor %}
+    irb {
+{% for vlan, net in c5_vlans.items() %}
+        unit {{ vlan }} {
+            description "C5 VLAN {{ vlan }}";
+            family inet {
+                address {{ net }}.{{ site.host }}/24;
+            }
+        }
+{% endfor %}
+    }
+}
+bridge-domains {
+{% for vlan in c5_vlans %}
+    bd{{ vlan }} {
+        vlan-id {{ vlan }};
+{% for port in site.ports %}
+        interface {{ port }}.{{ vlan }};
+{% endfor %}
+        routing-interface irb.{{ vlan }};
+    }
+{% endfor %}
+}
+{% endif %}
