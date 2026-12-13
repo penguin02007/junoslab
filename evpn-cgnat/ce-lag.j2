@@ -1,0 +1,22 @@
+{# C7 CE: both uplinks bundled into ae0 with LACP, one tagged VLAN unit and a default route to the
+   anycast gateway. Set format, because netlab creates unit 0 on every link interface, and a LAG
+   member can't have logical units or an MTU of its own: the deletes free ge-0/0/5 and ge-0/0/6 for the bundle.
+   Site 1 (vce7-1) uses VLAN 900, site 2 (vce7-2) VLAN 901. Both are in 10.7.0.0/24. #}
+{% set c7_sites = {
+  'vce7-1': { 'host': 1, 'vlan': 900 },
+  'vce7-2': { 'host': 2, 'vlan': 901 },
+} %}
+{% set site = c7_sites[inventory_hostname] %}
+set chassis aggregated-devices ethernet device-count 1
+{% for port in [ 'ge-0/0/5', 'ge-0/0/6' ] %}
+delete interfaces {{ port }} unit 0
+delete interfaces {{ port }} mtu
+set interfaces {{ port }} gigether-options 802.3ad ae0
+{% endfor %}
+set interfaces ae0 description "C7 uplinks"
+set interfaces ae0 vlan-tagging
+set interfaces ae0 aggregated-ether-options lacp active
+set interfaces ae0 unit {{ site.vlan }} description "C7 VLAN {{ site.vlan }}"
+set interfaces ae0 unit {{ site.vlan }} vlan-id {{ site.vlan }}
+set interfaces ae0 unit {{ site.vlan }} family inet address 10.7.0.{{ site.host }}/24
+set routing-options static route 0.0.0.0/0 next-hop 10.7.0.254
