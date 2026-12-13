@@ -10,7 +10,7 @@
 `C7-evpn` uses `target:65000:700` and `C7-l3` uses `target:65000:701`. The gateway is `irb.700`, 10.7.0.254/24 with MAC `00:00:5e:00:07:00` on every PE.
 
 > [!NOTE]
-> The topology and preconfiguration were tested with netlab 26.09 and vSRX 25.2. The task configurations in this key have not been run on the lab yet, so check the expected outputs against it.
+> Validated on 2026-12-13 with netlab 26.09, vJunos-router 23.4R2-S2.1 and vSRX 25.2: every configuration in this key was committed on a live lab and the outputs below were observed. Labels, MACs and timers will differ in your lab.
 
 ## Task 1: Verify underlay
 
@@ -169,11 +169,13 @@ show route table C7-evpn.evpn.0
 show route table bgp.evpn.0
 ```
 
-**ESI and designated forwarder:** `show evpn instance extensive` lists both ESIs. For each local ESI it shows the mode `all-active` and the designated forwarder (DF). With the default election, the PEs of a segment are ordered by address, and the VLAN number modulo the number of PEs picks the DF, so expect the lower loopback: vR1 for site 1 and vR2 for site 2.
+**ESI and designated forwarder:** `show evpn instance extensive` lists both ESIs. For each local ESI it shows the mode `all-active` and the designated forwarder (DF). With the default election, the PEs of a segment are ordered by address, and the VLAN number modulo the number of PEs picks the DF (900 mod 2 = 0, the first PE): vR1 for site 1 with vR8 as backup forwarder, and vR2 for site 2 with vR7 as backup.
 
 The non-DF still forwards known unicast in both directions. It drops BUM frames arriving from the core towards the CE, so the CE gets each flooded frame once.
 
-**MAC learning on vR1:** `show evpn database` shows vCE7-1's MAC with the active source `00:00:00:00:00:00:00:00:07:01`, and vCE7-2's MAC with `...07:02`. A MAC on a multihomed site is advertised against the segment, not against one PE. Both PEs of the segment advertise it, so a remote PE can send to either PE (aliasing), and if one PE fails, the segment's routes are withdrawn at once (mass withdrawal). You also see the gateway MAC with 10.7.0.254 from `irb.700`.
+**MAC learning on vR1:** `show evpn database` shows vCE7-1's MAC with the active source `00:00:00:00:00:00:00:00:07:01`, and vCE7-2's MAC with `...07:02`. A MAC on a multihomed site is advertised against the segment, not against one PE. Both PEs of the segment advertise it, so a remote PE can send to either PE (aliasing), and if one PE fails, the segment's routes are withdrawn at once (mass withdrawal). You also see the gateway MAC `00:00:5e:00:07:00` with 10.7.0.254 from `irb.700`.
+
+**Virtual gateway ESI:** `show evpn instance extensive` also lists an ESI you didn't configure, `05:00:00:fd:e8:00:00:03:84:00` on `irb.700`. Because every PE has the same gateway address and MAC, Junos treats the gateway as one multihomed segment and builds a type 5 ESI from the AS (`fd:e8` = 65000) and the VLAN (`03:84` = 900).
 
 **Route types** in `bgp.evpn.0` (the first number of each prefix):
 
@@ -190,14 +192,24 @@ The non-DF still forwards known unicast in both directions. It drops BUM frames 
 * The VRF takes over `irb.700` for routing, and `protocols evpn ip-prefix-routes` advertises its prefixes as EVPN Type 5 routes, not VPN-IPv4 routes.
 * `vrf-table-label` gives the VRF one label, which the Type 5 routes carry.
 * `advertise direct-nexthop` puts the next hop and label in the Type 5 route itself, with no Type 2 route needed to resolve it.
-* The export policy decides which VRF routes become Type 5 routes. It must include `bgp`, or the default route that vR7 learns in Task 7 never reaches the other PEs.
+* The export policy decides which VRF routes become Type 5 routes:
+  * `direct`: the C7 subnet, and on vR7 the link to CGNAT.
+  * `hosts`: the `/32` of the CE on the PE's own site. The PE learns it from ARP, and installs it as `EVPN` with preference 7. Remote PEs need it for Task 7 (see below). Matching preference 7 keeps out the Type 5 routes learned from other PEs, which are also `EVPN` but preference 170, so no PE re-advertises another PE's routes.
+  * `bgp`: the default route that vR7 learns from CGNAT in Task 7.
+
+  Without any export policy, Junos still exports the subnet and the BGP default route, but **not** the host `/32`s, so vCE7-1 can't reach the Internet in Task 7.
 
 ```
 # vR1 - 172.16.0.1
 set policy-options policy-statement C7-t5-export term direct from protocol direct
 set policy-options policy-statement C7-t5-export term direct then accept
+set policy-options policy-statement C7-t5-export term hosts from protocol evpn
+set policy-options policy-statement C7-t5-export term hosts from preference 7
+set policy-options policy-statement C7-t5-export term hosts from route-filter 10.7.0.0/24 prefix-length-range /32-/32
+set policy-options policy-statement C7-t5-export term hosts then accept
 set policy-options policy-statement C7-t5-export term bgp from protocol bgp
 set policy-options policy-statement C7-t5-export term bgp then accept
+set policy-options policy-statement C7-t5-export term other then reject
 set routing-instances C7-l3 instance-type vrf
 set routing-instances C7-l3 interface irb.700
 set routing-instances C7-l3 route-distinguisher 172.16.0.1:701
@@ -211,8 +223,13 @@ set routing-instances C7-l3 protocols evpn ip-prefix-routes export C7-t5-export
 # vR8 - 172.16.0.8
 set policy-options policy-statement C7-t5-export term direct from protocol direct
 set policy-options policy-statement C7-t5-export term direct then accept
+set policy-options policy-statement C7-t5-export term hosts from protocol evpn
+set policy-options policy-statement C7-t5-export term hosts from preference 7
+set policy-options policy-statement C7-t5-export term hosts from route-filter 10.7.0.0/24 prefix-length-range /32-/32
+set policy-options policy-statement C7-t5-export term hosts then accept
 set policy-options policy-statement C7-t5-export term bgp from protocol bgp
 set policy-options policy-statement C7-t5-export term bgp then accept
+set policy-options policy-statement C7-t5-export term other then reject
 set routing-instances C7-l3 instance-type vrf
 set routing-instances C7-l3 interface irb.700
 set routing-instances C7-l3 route-distinguisher 172.16.0.8:701
@@ -226,8 +243,13 @@ set routing-instances C7-l3 protocols evpn ip-prefix-routes export C7-t5-export
 # vR2 - 172.16.0.2
 set policy-options policy-statement C7-t5-export term direct from protocol direct
 set policy-options policy-statement C7-t5-export term direct then accept
+set policy-options policy-statement C7-t5-export term hosts from protocol evpn
+set policy-options policy-statement C7-t5-export term hosts from preference 7
+set policy-options policy-statement C7-t5-export term hosts from route-filter 10.7.0.0/24 prefix-length-range /32-/32
+set policy-options policy-statement C7-t5-export term hosts then accept
 set policy-options policy-statement C7-t5-export term bgp from protocol bgp
 set policy-options policy-statement C7-t5-export term bgp then accept
+set policy-options policy-statement C7-t5-export term other then reject
 set routing-instances C7-l3 instance-type vrf
 set routing-instances C7-l3 interface irb.700
 set routing-instances C7-l3 route-distinguisher 172.16.0.2:701
@@ -241,8 +263,13 @@ set routing-instances C7-l3 protocols evpn ip-prefix-routes export C7-t5-export
 # vR7 - 172.16.0.7
 set policy-options policy-statement C7-t5-export term direct from protocol direct
 set policy-options policy-statement C7-t5-export term direct then accept
+set policy-options policy-statement C7-t5-export term hosts from protocol evpn
+set policy-options policy-statement C7-t5-export term hosts from preference 7
+set policy-options policy-statement C7-t5-export term hosts from route-filter 10.7.0.0/24 prefix-length-range /32-/32
+set policy-options policy-statement C7-t5-export term hosts then accept
 set policy-options policy-statement C7-t5-export term bgp from protocol bgp
 set policy-options policy-statement C7-t5-export term bgp then accept
+set policy-options policy-statement C7-t5-export term other then reject
 set routing-instances C7-l3 instance-type vrf
 set routing-instances C7-l3 interface irb.700
 set routing-instances C7-l3 route-distinguisher 172.16.0.7:701
@@ -258,7 +285,8 @@ show route table C7-l3.evpn.0
 ```
 
 * `10.7.0.0/24` is `Direct` on every PE, and also arrives as Type 5 routes from the other three PEs.
-* The CE addresses show up as `/32` routes: from ARP on the PEs of the CE's own site, and as EVPN routes elsewhere.
+* Each PE has its own site's CE as `EVPN/7` via `irb.700`, for example `10.7.0.1/32` on vR1 and vR8, and the other site's CE as `EVPN/170` Type 5 routes from both PEs of that site.
+* On vRR, `bgp.evpn.0` has Type 5 routes such as `5:172.16.0.1:701::0::10.7.0.0::24/248` and `5:172.16.0.1:701::0::10.7.0.1::32/248`.
 
 ## Task 7: Internet through CGNAT
 
@@ -317,13 +345,15 @@ set security nat source rule-set c7 rule c7-all then source-nat pool c7-pool
 ```
 # vR7
 show bgp summary instance C7-l3
-show route table C7-l3.inet.0 0.0.0.0/0
+show route table C7-l3.inet.0 0.0.0.0/0 exact
 ```
 
 ```
 # vR1
-show route table C7-l3.inet.0 0.0.0.0/0
+show route table C7-l3.inet.0 0.0.0.0/0 exact
 ```
+
+Use `exact`: without it, `show route 0.0.0.0/0` lists every route in the table.
 
 ```
 # vCE7-1 and vCE7-2
@@ -338,7 +368,9 @@ show security nat source summary
 show security flow session destination-prefix 192.0.2.1
 ```
 
-* The EBGP session is `Established`. CGNAT advertises only `0.0.0.0/0`, and receives `10.7.0.0/24` from vR7.
+* The EBGP session is `Established`. CGNAT advertises only `0.0.0.0/0`, and receives `10.7.0.0/24`, `10.7.0.1/32` and `10.7.0.2/32` from vR7.
+
+**Why CGNAT needs the `/32`s:** replies to vCE7-1 go from CGNAT to vR7. If vR7 only had the `10.7.0.0/24` subnet, it would ARP for 10.7.0.1 on `irb.700`. vCE7-1 answers to the gateway MAC, which every PE owns, so its LAG delivers the reply to vR1 or vR8 and vR7 never learns the address. With the Type 5 `/32` from vR1 and vR8, vR7 routes the reply across the core to the PE that owns vCE7-1.
 * vR7 has the default route as `BGP`, and vR1 has it as an `EVPN` route from vR7.
 * During a ping from a CE, each flow session shows the CE address on the `In` side, and the `Out` side going to `203.0.113.100` with a translated port.
 
@@ -353,6 +385,7 @@ show security flow session destination-prefix 192.0.2.1
 | CE receives flooded frames twice, or MACs move | Different ESI values on the two PEs of a site, so EVPN sees two single-homed segments |
 | Ping between CEs fails, but each pings the gateway | Units use different VLAN IDs and the instance VLAN doesn't match one site, or the ESI interface is missing from the instance |
 | Default route only on vR7 | The Type 5 export policy doesn't include BGP routes |
+| vCE7-2 reaches 192.0.2.1 but vCE7-1 doesn't; CGNAT flow sessions show replies | Host `/32`s not exported as Type 5, so vR7 can't resolve 10.7.0.1 behind the shared gateway MAC |
 | EBGP to CGNAT stays `Active` | BGP not allowed in `host-inbound-traffic` of the trust zone, or ge-0/0/0.0 in no zone |
 | Pings to 192.0.2.1 fail, no flow session | No trust-to-untrust policy, or ge-0/0/1.0 in no zone |
 | Flow session exists but no reply | NAT pool outside 203.0.113.0/24, the only range inet routes back to CGNAT |
@@ -384,8 +417,13 @@ set routing-instances C7-evpn vrf-target target:65000:700
 set routing-instances C7-evpn protocols evpn interface ae0.900
 set policy-options policy-statement C7-t5-export term direct from protocol direct
 set policy-options policy-statement C7-t5-export term direct then accept
+set policy-options policy-statement C7-t5-export term hosts from protocol evpn
+set policy-options policy-statement C7-t5-export term hosts from preference 7
+set policy-options policy-statement C7-t5-export term hosts from route-filter 10.7.0.0/24 prefix-length-range /32-/32
+set policy-options policy-statement C7-t5-export term hosts then accept
 set policy-options policy-statement C7-t5-export term bgp from protocol bgp
 set policy-options policy-statement C7-t5-export term bgp then accept
+set policy-options policy-statement C7-t5-export term other then reject
 set routing-instances C7-l3 instance-type vrf
 set routing-instances C7-l3 interface irb.700
 set routing-instances C7-l3 route-distinguisher 172.16.0.1:701
@@ -420,8 +458,13 @@ set routing-instances C7-evpn vrf-target target:65000:700
 set routing-instances C7-evpn protocols evpn interface ae0.900
 set policy-options policy-statement C7-t5-export term direct from protocol direct
 set policy-options policy-statement C7-t5-export term direct then accept
+set policy-options policy-statement C7-t5-export term hosts from protocol evpn
+set policy-options policy-statement C7-t5-export term hosts from preference 7
+set policy-options policy-statement C7-t5-export term hosts from route-filter 10.7.0.0/24 prefix-length-range /32-/32
+set policy-options policy-statement C7-t5-export term hosts then accept
 set policy-options policy-statement C7-t5-export term bgp from protocol bgp
 set policy-options policy-statement C7-t5-export term bgp then accept
+set policy-options policy-statement C7-t5-export term other then reject
 set routing-instances C7-l3 instance-type vrf
 set routing-instances C7-l3 interface irb.700
 set routing-instances C7-l3 route-distinguisher 172.16.0.8:701
@@ -456,8 +499,13 @@ set routing-instances C7-evpn vrf-target target:65000:700
 set routing-instances C7-evpn protocols evpn interface ae0.901
 set policy-options policy-statement C7-t5-export term direct from protocol direct
 set policy-options policy-statement C7-t5-export term direct then accept
+set policy-options policy-statement C7-t5-export term hosts from protocol evpn
+set policy-options policy-statement C7-t5-export term hosts from preference 7
+set policy-options policy-statement C7-t5-export term hosts from route-filter 10.7.0.0/24 prefix-length-range /32-/32
+set policy-options policy-statement C7-t5-export term hosts then accept
 set policy-options policy-statement C7-t5-export term bgp from protocol bgp
 set policy-options policy-statement C7-t5-export term bgp then accept
+set policy-options policy-statement C7-t5-export term other then reject
 set routing-instances C7-l3 instance-type vrf
 set routing-instances C7-l3 interface irb.700
 set routing-instances C7-l3 route-distinguisher 172.16.0.2:701
@@ -492,8 +540,13 @@ set routing-instances C7-evpn vrf-target target:65000:700
 set routing-instances C7-evpn protocols evpn interface ae0.901
 set policy-options policy-statement C7-t5-export term direct from protocol direct
 set policy-options policy-statement C7-t5-export term direct then accept
+set policy-options policy-statement C7-t5-export term hosts from protocol evpn
+set policy-options policy-statement C7-t5-export term hosts from preference 7
+set policy-options policy-statement C7-t5-export term hosts from route-filter 10.7.0.0/24 prefix-length-range /32-/32
+set policy-options policy-statement C7-t5-export term hosts then accept
 set policy-options policy-statement C7-t5-export term bgp from protocol bgp
 set policy-options policy-statement C7-t5-export term bgp then accept
+set policy-options policy-statement C7-t5-export term other then reject
 set routing-instances C7-l3 instance-type vrf
 set routing-instances C7-l3 interface irb.700
 set routing-instances C7-l3 route-distinguisher 172.16.0.7:701

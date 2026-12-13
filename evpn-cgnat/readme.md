@@ -91,4 +91,17 @@ show security flow session destination-prefix 192.0.2.1
 > **Task 7 - CGNAT**
 > - vR7's link to CGNAT is a VRF interface, not a core link.
 > - On vR7, the C7 routes are direct (the IRB subnet) or learned from EVPN. On the other PEs, the default route must arrive as a Type 5 route, so check what the VRF exports into EVPN.
+> - Test from **both** CEs. The gateway MAC is the same on every PE, so think about how vR7 finds a CE that sits behind another PE when a reply comes back from CGNAT.
 > - A vSRX drops traffic in interfaces without a zone. The NAT rule set goes from one zone to another, and the return traffic and BGP must be allowed into the zone facing vR7.
+
+# Grading
+
+`grade.py` checks every task against `answer.md` with show and ping commands only. Run it on the netlab host with the lab's multilab ID:
+
+```
+python3 grade.py --id <lab id>             # all tasks
+python3 grade.py --id <lab id> --task 3 7  # selected tasks
+python3 grade.py --id <lab id> -v          # include device output for failed checks
+```
+
+The explanations asked for in the tasks (mostly Task 5) are not graded.
