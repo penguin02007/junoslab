@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Grade the evpn-cgnat lab against answer.md.
+"""Grade lab against answer.md.
 
 Run on the netlab host, where the lab containers resolve as clab-ml-<id>-<node>:
 
@@ -11,6 +11,7 @@ The script only runs operational commands (show, ping). It needs sshpass.
 Tasks 5 and parts of other tasks ask for explanations, which are not graded here.
 """
 import argparse
+import ipaddress
 import re
 import subprocess
 import sys
@@ -20,13 +21,12 @@ from concurrent.futures import ThreadPoolExecutor
 
 PES = {"vr1": "172.16.0.1", "vr2": "172.16.0.2", "vr7": "172.16.0.7", "vr8": "172.16.0.8"}
 RR = "172.16.0.10"
-SITE = {  # PE -> (site, ESI, LACP system id, CE unit)
-    "vr1": (1, "00:00:00:00:00:00:00:00:07:01", "00:00:00:00:07:01", "ae0.900"),
-    "vr8": (1, "00:00:00:00:00:00:00:00:07:01", "00:00:00:00:07:01", "ae0.900"),
-    "vr2": (2, "00:00:00:00:00:00:00:00:07:02", "00:00:00:00:07:02", "ae0.901"),
-    "vr7": (2, "00:00:00:00:00:00:00:00:07:02", "00:00:00:00:07:02", "ae0.901"),
-}
-DF = {"00:00:00:00:00:00:00:00:07:01": "172.16.0.1", "00:00:00:00:00:00:00:00:07:02": "172.16.0.2"}
+# The readme leaves the ESI and LACP system ID values to the candidate, so the grader reads them
+# from each PE and checks that they are consistent, not that they match answer.md.
+SITE = {"vr1": (1, "ae0.900"), "vr8": (1, "ae0.900"), "vr2": (2, "ae0.901"), "vr7": (2, "ae0.901")}
+SITE_PES = {1: ("vr1", "vr8"), 2: ("vr2", "vr7")}
+SITE_CE = {1: "vce7-1", 2: "vce7-2"}
+NULL_ESI = "00:00:00:00:00:00:00:00:00:00"
 CES = {"vce7-1": "10.7.0.1", "vce7-2": "10.7.0.2"}
 GW, GW_MAC = "10.7.0.254", "00:00:5e:00:07:00"
 INTERNET, NAT_POOL = "192.0.2.1", "203.0.113.100"
@@ -80,6 +80,15 @@ class Grader:
     def config(self, node, path):
         return self.lab.run(node, f"show configuration {path} | display set")
 
+    def esi(self, node):
+        """ESI configured on ae0 or one of its units, or None."""
+        m = re.search(r" esi ((?:[0-9a-f]{2}:){9}[0-9a-f]{2})\b", self.config(node, "interfaces ae0"), re.I)
+        return m.group(1).lower() if m else None
+
+    def sysid(self, node):
+        m = re.search(r"lacp system-id (\S+)", self.config(node, "interfaces ae0"))
+        return m.group(1).lower() if m else None
+
     # ---- Task 1 ---------------------------------------------------------------------------
     def task1(self):
         print("\nTask 1: MPLS underlay")
@@ -111,14 +120,21 @@ class Grader:
         print("\nTask 3: all-active multihoming")
         self.lab.prefetch([(n, "show configuration interfaces ae0 | display set") for n in PES]
                           + [(n, "show lacp interfaces ae0") for n in list(PES) + list(CES)])
-        for node, (site, esi, sysid, unit) in SITE.items():
-            cfg = self.lab.run(node, "show configuration interfaces ae0 | display set")
-            self.check(3, f"esi {esi}" in cfg, f"{node}: ae0 ESI {esi}", cfg)
+        for node in SITE:
+            cfg = self.config(node, "interfaces ae0")
+            esi = self.esi(node)
+            self.check(3, esi and esi != NULL_ESI, f"{node}: ae0 ESI {esi or 'none'}", cfg)
             self.check(3, "esi all-active" in cfg, f"{node}: ae0 esi all-active", cfg)
-            self.check(3, f"lacp system-id {sysid}" in cfg, f"{node}: LACP system-id {sysid}", cfg)
+            self.check(3, self.sysid(node), f"{node}: LACP system-id {self.sysid(node) or 'none'}", cfg)
             lacp = self.lab.run(node, "show lacp interfaces ae0")
             self.check(3, re.search(r"ge-0/0/5\s+Current.*Collecting distributing", lacp),
                        f"{node}: ge-0/0/5 collecting distributing", lacp)
+        for site, (a, b) in SITE_PES.items():
+            esis, ids = (self.esi(a), self.esi(b)), (self.sysid(a), self.sysid(b))
+            self.check(3, esis[0] and esis[0] == esis[1], f"site {site}: {a} and {b} use the same ESI")
+            self.check(3, ids[0] and ids[0] == ids[1], f"site {site}: {a} and {b} use the same LACP system-id")
+        site_esis = [self.esi(pes[0]) for pes in SITE_PES.values()]
+        self.check(3, site_esis[0] != site_esis[1], "site 1 and site 2 use different ESIs")
         for ce in CES:
             lacp = self.lab.run(ce, "show lacp interfaces ae0")
             up = re.findall(r"(ge-0/0/[56])\s+Current.*Collecting distributing", lacp)
@@ -131,7 +147,7 @@ class Grader:
                           + [(n, "show configuration interfaces irb | display set") for n in PES])
         for node, lo in PES.items():
             cfg = self.lab.run(node, "show configuration routing-instances C7-evpn | display set")
-            unit = SITE[node][3]
+            unit = SITE[node][1]
             checks = {
                 "instance-type evpn": "instance-type evpn" in cfg,
                 f"interface {unit}": f"interface {unit}" in cfg,
@@ -152,15 +168,20 @@ class Grader:
     # ---- Task 5 ---------------------------------------------------------------------------
     def task5(self):
         print("\nTask 5: EVPN state (explanations not graded)")
-        for node in ("vr1", "vr2"):
-            out = self.lab.run(node, "show evpn instance C7-evpn extensive")
-            esi = SITE[node][1]
-            m = re.search(rf"ESI: {esi}.*?Designated forwarder: (\S+)", out, re.S)
-            df = m.group(1) if m else "none"
-            self.check(5, df == DF[esi], f"{node}: DF for {esi} is {df} (expected {DF[esi]})", out)
+        # Default (MOD based) DF election: order the site's PEs by address, DF = list[VLAN mod 2].
+        for site, pes in SITE_PES.items():
+            ordered = sorted((PES[n] for n in pes), key=ipaddress.ip_address)
+            for node in pes:
+                out = self.lab.run(node, "show evpn instance C7-evpn extensive")
+                esi = self.esi(node) or NULL_ESI
+                vlan = re.search(r"VLAN ID: (\d+)", out)
+                want = ordered[int(vlan.group(1)) % len(ordered)] if vlan else "?"
+                m = re.search(rf"ESI: {esi}.*?Designated forwarder: (\S+)", out, re.S)
+                df = m.group(1) if m else "none"
+                self.check(5, df == want, f"{node}: site {site} DF is {df} (expected {want})", out)
         db = self.lab.run("vr1", "show evpn database instance C7-evpn")
-        for ce, addr in CES.items():
-            esi = SITE["vr1" if ce == "vce7-1" else "vr2"][1]
+        for site, ce in SITE_CE.items():
+            addr, esi = CES[ce], self.esi(SITE_PES[site][0]) or NULL_ESI
             ok = re.search(rf"{esi}\s+.*{re.escape(addr)}\b", db)
             self.check(5, ok, f"vr1: {ce} ({addr}) learned from ESI {esi}", db)
         routes = self.lab.run("vr1", "show route table bgp.evpn.0")
