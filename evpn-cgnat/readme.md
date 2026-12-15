@@ -22,16 +22,16 @@
 | inet   | eth1             | 192.0.2.1/24     | Internet host                           |
 | CGNAT  | NAT pool         | 203.0.113.12/32  | public address for C7                   |
 
-The lab runs IS-IS, LDP and iBGP (AS 65000) in the core, with vRR reflecting routes to the PEs. The CEs are preconfigured: each bundles both uplinks into `ae0` with LACP, has one tagged unit, and uses 10.7.0.254 as its default gateway. CGNAT is a preconfigured vSRX: it routes the Internet through 192.0.2.1 and 10.7.0.0/24 back to vR7, and translates C7 traffic to 203.0.113.12. Don't change its configuration. inet already routes 203.0.113.0/24 back to CGNAT.
+The lab runs IS-IS, LDP and iBGP (AS 65000) in the core, with vRR reflecting routes to the PEs. The CEs are preconfigured: each bundles both uplinks into `ae0` with LACP, has one tagged unit, and uses 10.7.0.254 as its default gateway. CGNAT is a preconfigured vSRX and routes Internet through 192.0.2.1 and 10.7.0.0/24 back to vR7, and translates C7 traffic to 203.0.113.12. inet already routes 203.0.113.0/24 back to CGNAT.
 
 > [!IMPORTANT]
-> The CGNAT node is a vSRX. netlab must have a vSRX container image (`netlab show images | grep vsrx`), see https://containerlab.dev/manual/kinds/vr-vsrx/. This lab was built with `vrnetlab/juniper_vsrx:junos-vsrx-25.2`.
+> Netlab must have vSRX container image (`netlab show images | grep vsrx`), see https://containerlab.dev/manual/kinds/vr-vsrx/.
 
 # Tasks
 
-1. Verify the MPLS underlay. vR1, vR2, vR7 and vR8 must each have an LDP label-switched path to the loopbacks of the other three PEs.
+1. Verify MPLS underlay. vR1, vR2, vR7 and vR8 must each have an LDP label-switched path to the loopbacks of the other three PEs.
 
-2. Enable the iBGP sessions between the PEs and vRR to carry EVPN routes. The existing IPv4 unicast routes must not be affected.
+2. Enable iBGP sessions between the PEs and vRR to carry EVPN routes. The existing IPv4 unicast routes must not be affected.
 
 3. Configure the PE side of both multihomed sites. Each CE must see one LACP bundle across its two PEs, and both PEs of a site must forward unicast traffic for it at the same time.
 
