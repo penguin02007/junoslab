@@ -1,0 +1,18 @@
+{# CGNAT (vSRX), preconfigured: the candidate only configures vR7. Set format.
+   - ge-0/0/0 (to vR7) is in zone trust, ge-0/0/1 (to inet) in zone untrust. A vSRX drops traffic
+     on interfaces without a zone.
+   - Static routes: the Internet through 192.0.2.1, the C7 subnet back through vR7. No BGP.
+   - Source NAT: every C7 address to 203.0.113.12 with port translation (the default for a pool). #}
+set routing-options static route 0.0.0.0/0 next-hop 192.0.2.1
+set routing-options static route 10.7.0.0/24 next-hop 172.20.20.0
+set security zones security-zone trust interfaces ge-0/0/0.0 host-inbound-traffic system-services ping
+set security zones security-zone untrust interfaces ge-0/0/1.0 host-inbound-traffic system-services ping
+set security policies from-zone trust to-zone untrust policy c7-out match source-address any
+set security policies from-zone trust to-zone untrust policy c7-out match destination-address any
+set security policies from-zone trust to-zone untrust policy c7-out match application any
+set security policies from-zone trust to-zone untrust policy c7-out then permit
+set security nat source pool c7-pool address 203.0.113.12/32
+set security nat source rule-set c7 from zone trust
+set security nat source rule-set c7 to zone untrust
+set security nat source rule-set c7 rule c7-all match source-address 10.7.0.0/24
+set security nat source rule-set c7 rule c7-all then source-nat pool c7-pool

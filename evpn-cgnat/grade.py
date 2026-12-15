@@ -29,7 +29,7 @@ SITE_CE = {1: "vce7-1", 2: "vce7-2"}
 NULL_ESI = "00:00:00:00:00:00:00:00:00:00"
 CES = {"vce7-1": "10.7.0.1", "vce7-2": "10.7.0.2"}
 GW, GW_MAC = "10.7.0.254", "00:00:5e:00:07:00"
-INTERNET, NAT_POOL = "192.0.2.1", "203.0.113.100"
+INTERNET, NAT_POOL = "192.0.2.1", "203.0.113.12"
 
 
 class Lab:
@@ -211,14 +211,16 @@ class Grader:
     # ---- Task 7 ---------------------------------------------------------------------------
     def task7(self):
         print("\nTask 7: Internet through CGNAT")
-        out = self.lab.run("vr7", "show bgp summary instance C7-l3")
-        self.check(7, re.search(r"172\.20\.20\.1\s+64507\s.*Establ", out), "vr7: EBGP to CGNAT (AS 64507) Established", out)
-        adv = self.lab.run("cgnat", "show route advertising-protocol bgp 172.20.20.0")
-        prefixes = re.findall(r"^\*?\s*(\d+\.\d+\.\d+\.\d+/\d+)", adv, re.M)
-        self.check(7, prefixes == ["0.0.0.0/0"], f"cgnat: advertises only 0.0.0.0/0 ({', '.join(prefixes) or 'nothing'})", adv)
-        rx = self.lab.run("cgnat", "show route receive-protocol bgp 172.20.20.0")
-        for prefix in ["10.7.0.0/24"] + [f"{a}/32" for a in CES.values()]:
-            self.check(7, prefix in rx, f"cgnat: receives {prefix} from vR7", rx)
+        cfg = self.config("vr7", "routing-instances C7-l3")
+        statics = re.findall(r"routing-options static route (\S+) next-hop (\S+)", cfg)
+        self.check(7, statics == [("0.0.0.0/0", "172.20.20.1")],
+                   f"vr7: single static route in C7-l3 ({', '.join(' via '.join(r) for r in statics) or 'none'})", cfg)
+        self.check(7, "interface ge-0/0/6.0" in cfg, "vr7: ge-0/0/6.0 in C7-l3", cfg)
+        master = self.config("vr7", "routing-options static")
+        self.check(7, "0.0.0.0/0" not in master, "vr7: no default route in the master instance", master)
+        out = self.lab.run("vr7", "show route table C7-l3.inet.0 0.0.0.0/0 exact")
+        self.check(7, re.search(r"0\.0\.0\.0/0\s+\*\[Static/.*?to 172\.20\.20\.1 via ge-0/0/6\.0", out, re.S),
+                   "vr7: default route Static to 172.20.20.1", out)
         for node in ("vr1", "vr2", "vr8"):
             out = self.lab.run(node, "show route table C7-l3.inet.0 0.0.0.0/0 exact")
             self.check(7, re.search(r"0\.0\.0\.0/0\s+\*\[EVPN/", out), f"{node}: default route as EVPN Type 5", out)

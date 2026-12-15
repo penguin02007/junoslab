@@ -11,6 +11,8 @@
 
 > [!NOTE]
 > Validated on 2026-12-13 with netlab 26.09, vJunos-router 23.4R2-S2.1 and vSRX 25.2: every configuration in this key was committed on a live lab and the outputs below were observed. Labels, MACs and timers will differ in your lab.
+>
+> Task 7 was changed on 2026-12-15: CGNAT is now preconfigured, and vR7 uses a static route instead of EBGP. The new Task 7 has not been validated on a live lab yet.
 
 ## Task 1: Verify underlay
 
@@ -195,9 +197,9 @@ The non-DF still forwards known unicast in both directions. It drops BUM frames 
 * The export policy decides which VRF routes become Type 5 routes:
   * `direct`: the C7 subnet, and on vR7 the link to CGNAT.
   * `hosts`: the `/32` of the CE on the PE's own site. The PE learns it from ARP, and installs it as `EVPN` with preference 7. Remote PEs need it for Task 7 (see below). Matching preference 7 keeps out the Type 5 routes learned from other PEs, which are also `EVPN` but preference 170, so no PE re-advertises another PE's routes.
-  * `bgp`: the default route that vR7 learns from CGNAT in Task 7.
+  * `static`: the default route that vR7 points at CGNAT in Task 7. The other PEs only learn it as a Type 5 route.
 
-  Without any export policy, Junos still exports the subnet and the BGP default route, but **not** the host `/32`s, so vCE7-1 can't reach the Internet in Task 7.
+  Without any export policy, Junos exports the subnet but **not** the host `/32`s, so vCE7-1 can't reach the Internet in Task 7.
 
 ```
 # vR1 - 172.16.0.1
@@ -207,8 +209,8 @@ set policy-options policy-statement C7-t5-export term hosts from protocol evpn
 set policy-options policy-statement C7-t5-export term hosts from preference 7
 set policy-options policy-statement C7-t5-export term hosts from route-filter 10.7.0.0/24 prefix-length-range /32-/32
 set policy-options policy-statement C7-t5-export term hosts then accept
-set policy-options policy-statement C7-t5-export term bgp from protocol bgp
-set policy-options policy-statement C7-t5-export term bgp then accept
+set policy-options policy-statement C7-t5-export term static from protocol static
+set policy-options policy-statement C7-t5-export term static then accept
 set policy-options policy-statement C7-t5-export term other then reject
 set routing-instances C7-l3 instance-type vrf
 set routing-instances C7-l3 interface irb.700
@@ -227,8 +229,8 @@ set policy-options policy-statement C7-t5-export term hosts from protocol evpn
 set policy-options policy-statement C7-t5-export term hosts from preference 7
 set policy-options policy-statement C7-t5-export term hosts from route-filter 10.7.0.0/24 prefix-length-range /32-/32
 set policy-options policy-statement C7-t5-export term hosts then accept
-set policy-options policy-statement C7-t5-export term bgp from protocol bgp
-set policy-options policy-statement C7-t5-export term bgp then accept
+set policy-options policy-statement C7-t5-export term static from protocol static
+set policy-options policy-statement C7-t5-export term static then accept
 set policy-options policy-statement C7-t5-export term other then reject
 set routing-instances C7-l3 instance-type vrf
 set routing-instances C7-l3 interface irb.700
@@ -247,8 +249,8 @@ set policy-options policy-statement C7-t5-export term hosts from protocol evpn
 set policy-options policy-statement C7-t5-export term hosts from preference 7
 set policy-options policy-statement C7-t5-export term hosts from route-filter 10.7.0.0/24 prefix-length-range /32-/32
 set policy-options policy-statement C7-t5-export term hosts then accept
-set policy-options policy-statement C7-t5-export term bgp from protocol bgp
-set policy-options policy-statement C7-t5-export term bgp then accept
+set policy-options policy-statement C7-t5-export term static from protocol static
+set policy-options policy-statement C7-t5-export term static then accept
 set policy-options policy-statement C7-t5-export term other then reject
 set routing-instances C7-l3 instance-type vrf
 set routing-instances C7-l3 interface irb.700
@@ -267,8 +269,8 @@ set policy-options policy-statement C7-t5-export term hosts from protocol evpn
 set policy-options policy-statement C7-t5-export term hosts from preference 7
 set policy-options policy-statement C7-t5-export term hosts from route-filter 10.7.0.0/24 prefix-length-range /32-/32
 set policy-options policy-statement C7-t5-export term hosts then accept
-set policy-options policy-statement C7-t5-export term bgp from protocol bgp
-set policy-options policy-statement C7-t5-export term bgp then accept
+set policy-options policy-statement C7-t5-export term static from protocol static
+set policy-options policy-statement C7-t5-export term static then accept
 set policy-options policy-statement C7-t5-export term other then reject
 set routing-instances C7-l3 instance-type vrf
 set routing-instances C7-l3 interface irb.700
@@ -290,62 +292,25 @@ show route table C7-l3.evpn.0
 
 ## Task 7: Internet through CGNAT
 
-**vR7:** ge-0/0/6 goes into `C7-l3`, and the EBGP session runs inside the VRF. The export policy sends only the C7 subnet to CGNAT.
+CGNAT is preconfigured (`cgnat.j2`): zones `trust` (ge-0/0/0, to vR7) and `untrust` (ge-0/0/1, to inet), a trust-to-untrust permit policy, a static default route to 192.0.2.1, a static route for 10.7.0.0/24 back to vR7, and source NAT of 10.7.0.0/24 to the pool `203.0.113.12/32`. A pool of one address uses port translation by default, so all C7 hosts share 203.0.113.12. Nothing is configured on CGNAT in this task.
+
+**vR7:** ge-0/0/6 goes into `C7-l3`, and the single static route is the VRF's default route to CGNAT.
 
 ```
 # vR7
 set interfaces ge-0/0/6 unit 0 family inet address 172.20.20.0/31
 set routing-instances C7-l3 interface ge-0/0/6.0
-set policy-options policy-statement C7-to-cgnat term c7 from route-filter 10.7.0.0/24 orlonger
-set policy-options policy-statement C7-to-cgnat term c7 then accept
-set policy-options policy-statement C7-to-cgnat term other then reject
-set routing-instances C7-l3 protocols bgp group cgnat type external
-set routing-instances C7-l3 protocols bgp group cgnat peer-as 64507
-set routing-instances C7-l3 protocols bgp group cgnat export C7-to-cgnat
-set routing-instances C7-l3 protocols bgp group cgnat neighbor 172.20.20.1
+set routing-instances C7-l3 routing-options static route 0.0.0.0/0 next-hop 172.20.20.1
 ```
 
-**CGNAT:**
-
-* The default route to 192.0.2.1 is static, and the export policy advertises only that route to vR7.
-* Each interface needs a zone. `trust` faces vR7 and must accept BGP and ping, and `untrust` faces the Internet.
-* A security policy permits traffic from trust to untrust. Return traffic is part of the same session, so no policy is needed the other way.
-* The source NAT pool is a single address. Port translation is on by default, so all C7 hosts share 203.0.113.100.
-
-The vrnetlab image may already put interfaces in zones. Check `show security zones` first, because an interface can belong to only one zone.
-
-```
-# CGNAT
-set routing-options autonomous-system 64507
-set routing-options static route 0.0.0.0/0 next-hop 192.0.2.1
-set policy-options policy-statement default-only term default from protocol static
-set policy-options policy-statement default-only term default from route-filter 0.0.0.0/0 exact
-set policy-options policy-statement default-only term default then accept
-set policy-options policy-statement default-only term other then reject
-set protocols bgp group c7 type external
-set protocols bgp group c7 peer-as 65000
-set protocols bgp group c7 export default-only
-set protocols bgp group c7 neighbor 172.20.20.0
-set security zones security-zone trust interfaces ge-0/0/0.0 host-inbound-traffic system-services ping
-set security zones security-zone trust interfaces ge-0/0/0.0 host-inbound-traffic protocols bgp
-set security zones security-zone untrust interfaces ge-0/0/1.0 host-inbound-traffic system-services ping
-set security policies from-zone trust to-zone untrust policy c7-out match source-address any
-set security policies from-zone trust to-zone untrust policy c7-out match destination-address any
-set security policies from-zone trust to-zone untrust policy c7-out match application any
-set security policies from-zone trust to-zone untrust policy c7-out then permit
-set security nat source pool c7-pool address 203.0.113.100/32
-set security nat source rule-set c7 from zone trust
-set security nat source rule-set c7 to zone untrust
-set security nat source rule-set c7 rule c7-all match source-address 10.7.0.0/24
-set security nat source rule-set c7 rule c7-all then source-nat pool c7-pool
-```
+**The other PEs** need no static route. The `static` term of `C7-t5-export` (Task 6) advertises vR7's default route as a Type 5 route, so vR1, vR2 and vR8 install it as `EVPN` with vR7 as the next hop. If the Task 6 policy has no term for static routes, the default route stays on vR7 and only vCE7-2 traffic that lands on vR7 reaches the Internet.
 
 ### Verification
 
 ```
 # vR7
-show bgp summary instance C7-l3
 show route table C7-l3.inet.0 0.0.0.0/0 exact
+show route table C7-l3.inet.0 10.7.0.1/32 exact
 ```
 
 ```
@@ -362,17 +327,15 @@ ping 192.0.2.1 count 5
 
 ```
 # CGNAT
-show route receive-protocol bgp 172.20.20.0
-show route advertising-protocol bgp 172.20.20.0
 show security nat source summary
 show security flow session destination-prefix 192.0.2.1
 ```
 
-* The EBGP session is `Established`. CGNAT advertises only `0.0.0.0/0`, and receives `10.7.0.0/24`, `10.7.0.1/32` and `10.7.0.2/32` from vR7.
+* vR7 has the default route as `Static` to 172.20.20.1 on ge-0/0/6.0. vR1, vR2 and vR8 have it as `EVPN`.
+* vR7 has `10.7.0.1/32` as an `EVPN` route from vR1 and vR8.
+* During a ping from a CE, each flow session shows the CE address on the `In` side, and the `Out` side going to `203.0.113.12` with a translated port.
 
-**Why CGNAT needs the `/32`s:** replies to vCE7-1 go from CGNAT to vR7. If vR7 only had the `10.7.0.0/24` subnet, it would ARP for 10.7.0.1 on `irb.700`. vCE7-1 answers to the gateway MAC, which every PE owns, so its LAG delivers the reply to vR1 or vR8 and vR7 never learns the address. With the Type 5 `/32` from vR1 and vR8, vR7 routes the reply across the core to the PE that owns vCE7-1.
-* vR7 has the default route as `BGP`, and vR1 has it as an `EVPN` route from vR7.
-* During a ping from a CE, each flow session shows the CE address on the `In` side, and the `Out` side going to `203.0.113.100` with a translated port.
+**Why vR7 needs the `/32`s:** CGNAT sends every reply for 10.7.0.0/24 to vR7. If vR7 only had the `10.7.0.0/24` subnet, it would ARP for 10.7.0.1 on `irb.700`. vCE7-1 answers to the gateway MAC, which every PE owns, so its LAG delivers the reply to vR1 or vR8 and vR7 never learns the address. With the Type 5 `/32` from vR1 and vR8, vR7 routes the reply across the core to the PE that owns vCE7-1.
 
 ### Common mistakes
 
@@ -384,11 +347,10 @@ show security flow session destination-prefix 192.0.2.1
 | Only one PE of a site forwards unicast | `esi all-active` missing |
 | CE receives flooded frames twice, or MACs move | Different ESI values on the two PEs of a site, so EVPN sees two single-homed segments |
 | Ping between CEs fails, but each pings the gateway | Units use different VLAN IDs and the instance VLAN doesn't match one site, or the ESI interface is missing from the instance |
-| Default route only on vR7 | The Type 5 export policy doesn't include BGP routes |
+| Default route only on vR7 | The Type 5 export policy doesn't include static routes |
 | vCE7-2 reaches 192.0.2.1 but vCE7-1 doesn't; CGNAT flow sessions show replies | Host `/32`s not exported as Type 5, so vR7 can't resolve 10.7.0.1 behind the shared gateway MAC |
-| EBGP to CGNAT stays `Active` | BGP not allowed in `host-inbound-traffic` of the trust zone, or ge-0/0/0.0 in no zone |
-| Pings to 192.0.2.1 fail, no flow session | No trust-to-untrust policy, or ge-0/0/1.0 in no zone |
-| Flow session exists but no reply | NAT pool outside 203.0.113.0/24, the only range inet routes back to CGNAT |
+| vR7 can't ping 172.20.20.1 from `C7-l3` | ge-0/0/6.0 not in the VRF, or its address configured in the master instance |
+| Pings to 192.0.2.1 fail, no flow session on CGNAT | The static route is in the master instance (`routing-options`), not in `C7-l3` |
 
 ## Final configuration
 
@@ -421,8 +383,8 @@ set policy-options policy-statement C7-t5-export term hosts from protocol evpn
 set policy-options policy-statement C7-t5-export term hosts from preference 7
 set policy-options policy-statement C7-t5-export term hosts from route-filter 10.7.0.0/24 prefix-length-range /32-/32
 set policy-options policy-statement C7-t5-export term hosts then accept
-set policy-options policy-statement C7-t5-export term bgp from protocol bgp
-set policy-options policy-statement C7-t5-export term bgp then accept
+set policy-options policy-statement C7-t5-export term static from protocol static
+set policy-options policy-statement C7-t5-export term static then accept
 set policy-options policy-statement C7-t5-export term other then reject
 set routing-instances C7-l3 instance-type vrf
 set routing-instances C7-l3 interface irb.700
@@ -462,8 +424,8 @@ set policy-options policy-statement C7-t5-export term hosts from protocol evpn
 set policy-options policy-statement C7-t5-export term hosts from preference 7
 set policy-options policy-statement C7-t5-export term hosts from route-filter 10.7.0.0/24 prefix-length-range /32-/32
 set policy-options policy-statement C7-t5-export term hosts then accept
-set policy-options policy-statement C7-t5-export term bgp from protocol bgp
-set policy-options policy-statement C7-t5-export term bgp then accept
+set policy-options policy-statement C7-t5-export term static from protocol static
+set policy-options policy-statement C7-t5-export term static then accept
 set policy-options policy-statement C7-t5-export term other then reject
 set routing-instances C7-l3 instance-type vrf
 set routing-instances C7-l3 interface irb.700
@@ -503,8 +465,8 @@ set policy-options policy-statement C7-t5-export term hosts from protocol evpn
 set policy-options policy-statement C7-t5-export term hosts from preference 7
 set policy-options policy-statement C7-t5-export term hosts from route-filter 10.7.0.0/24 prefix-length-range /32-/32
 set policy-options policy-statement C7-t5-export term hosts then accept
-set policy-options policy-statement C7-t5-export term bgp from protocol bgp
-set policy-options policy-statement C7-t5-export term bgp then accept
+set policy-options policy-statement C7-t5-export term static from protocol static
+set policy-options policy-statement C7-t5-export term static then accept
 set policy-options policy-statement C7-t5-export term other then reject
 set routing-instances C7-l3 instance-type vrf
 set routing-instances C7-l3 interface irb.700
@@ -544,8 +506,8 @@ set policy-options policy-statement C7-t5-export term hosts from protocol evpn
 set policy-options policy-statement C7-t5-export term hosts from preference 7
 set policy-options policy-statement C7-t5-export term hosts from route-filter 10.7.0.0/24 prefix-length-range /32-/32
 set policy-options policy-statement C7-t5-export term hosts then accept
-set policy-options policy-statement C7-t5-export term bgp from protocol bgp
-set policy-options policy-statement C7-t5-export term bgp then accept
+set policy-options policy-statement C7-t5-export term static from protocol static
+set policy-options policy-statement C7-t5-export term static then accept
 set policy-options policy-statement C7-t5-export term other then reject
 set routing-instances C7-l3 instance-type vrf
 set routing-instances C7-l3 interface irb.700
@@ -556,13 +518,7 @@ set routing-instances C7-l3 protocols evpn ip-prefix-routes advertise direct-nex
 set routing-instances C7-l3 protocols evpn ip-prefix-routes export C7-t5-export
 set interfaces ge-0/0/6 unit 0 family inet address 172.20.20.0/31
 set routing-instances C7-l3 interface ge-0/0/6.0
-set policy-options policy-statement C7-to-cgnat term c7 from route-filter 10.7.0.0/24 orlonger
-set policy-options policy-statement C7-to-cgnat term c7 then accept
-set policy-options policy-statement C7-to-cgnat term other then reject
-set routing-instances C7-l3 protocols bgp group cgnat type external
-set routing-instances C7-l3 protocols bgp group cgnat peer-as 64507
-set routing-instances C7-l3 protocols bgp group cgnat export C7-to-cgnat
-set routing-instances C7-l3 protocols bgp group cgnat neighbor 172.20.20.1
+set routing-instances C7-l3 routing-options static route 0.0.0.0/0 next-hop 172.20.20.1
 ```
 
 ```
@@ -573,28 +529,4 @@ set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.7 family evpn signalin
 set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.8 family evpn signaling
 ```
 
-```
-# CGNAT
-set routing-options autonomous-system 64507
-set routing-options static route 0.0.0.0/0 next-hop 192.0.2.1
-set policy-options policy-statement default-only term default from protocol static
-set policy-options policy-statement default-only term default from route-filter 0.0.0.0/0 exact
-set policy-options policy-statement default-only term default then accept
-set policy-options policy-statement default-only term other then reject
-set protocols bgp group c7 type external
-set protocols bgp group c7 peer-as 65000
-set protocols bgp group c7 export default-only
-set protocols bgp group c7 neighbor 172.20.20.0
-set security zones security-zone trust interfaces ge-0/0/0.0 host-inbound-traffic system-services ping
-set security zones security-zone trust interfaces ge-0/0/0.0 host-inbound-traffic protocols bgp
-set security zones security-zone untrust interfaces ge-0/0/1.0 host-inbound-traffic system-services ping
-set security policies from-zone trust to-zone untrust policy c7-out match source-address any
-set security policies from-zone trust to-zone untrust policy c7-out match destination-address any
-set security policies from-zone trust to-zone untrust policy c7-out match application any
-set security policies from-zone trust to-zone untrust policy c7-out then permit
-set security nat source pool c7-pool address 203.0.113.100/32
-set security nat source rule-set c7 from zone trust
-set security nat source rule-set c7 to zone untrust
-set security nat source rule-set c7 rule c7-all match source-address 10.7.0.0/24
-set security nat source rule-set c7 rule c7-all then source-nat pool c7-pool
-```
+CGNAT has no task configuration: its preconfiguration is in `cgnat.j2`.

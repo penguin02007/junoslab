@@ -4,7 +4,8 @@
 # Customer C7: site 1 (vce7-1) is dual-homed to vr1 and vr8, site 2 (vce7-2) to vr2 and vr7.
 # The CEs are preconfigured (ce-lag.j2): an LACP bundle ae0 over both uplinks, one tagged VLAN unit.
 # cgnat (vSRX) hangs off vr7 and leads to inet, which owns 192.0.2.1.
-# PE attachment circuits, EVPN, the VRF and everything on cgnat are left for the tasks.
+# cgnat is preconfigured (cgnat.j2): zones, static routes and source NAT to 203.0.113.12.
+# PE attachment circuits, EVPN, the VRF and vr7's link to cgnat are left for the tasks.
 provider: clab
 defaults.device: vjunos-router
 bgp.as: 65000
@@ -76,11 +77,12 @@ nodes:
     id: 72
     mgmt.ifname: fxp0
     config: [ ce-lag ]
-  # CGNAT: vSRX, interface addresses only. Zones, NAT, routing and EBGP are task 7.
+  # CGNAT: vSRX, preconfigured by cgnat.j2. Task 7 only configures vr7.
   cgnat:
     id: 20
     device: vsrx
     mgmt.ifname: fxp0
+    config: [ cgnat ]
   # Internet host: owns 192.0.2.1, returns NAT traffic to cgnat
   inet:
     id: 30
