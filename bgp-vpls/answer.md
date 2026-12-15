@@ -18,9 +18,8 @@ show route table inet.3 protocol ldp
 ping mpls ldp 172.16.0.7 count 3
 ```
 
-* Every core link has an IS-IS adjacency and an `Operational` LDP session.
 * On vR1, `inet.3` contains `172.16.0.2/32`, `172.16.0.7/32` and `172.16.0.8/32` as `[LDP/9]` routes. The other PEs have the matching routes.
-* vRR also has LDP routes to all four PE loopbacks in `inet.3`. It needs them to resolve the BGP next hops of the VPLS routes it reflects.
+* vRR also has LDP routes to all four PE loopbacks in `inet.3`. It needs them to resolve  BGP next hops of the VPLS routes it reflects.
 
 ## Task 2: Attachment circuits
 
@@ -47,7 +46,7 @@ Each unit shows `vpls` as its protocol family.
 
 ## Task 3: BGP l2vpn signaling
 
-netlab configures the address families on each neighbor, not on the group. A family configured on a neighbor replaces every family inherited from the group. So `family l2vpn signaling` at group level has no effect on these sessions, and it has to be added next to `family inet unicast` on each neighbor.
+Address families is preconfigured on each neighbor, not on the group. A family configured on a neighbor replaces every family inherited from the group. So `family l2vpn signaling` at group level has no effect on these sessions, and it has to be added next to `family inet unicast` on each neighbor.
 
 ```
 # vR1, vR2, vR7, vR8
@@ -61,8 +60,6 @@ set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.2 family l2vpn signali
 set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.7 family l2vpn signaling
 set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.8 family l2vpn signaling
 ```
-
-The group name is the one netlab generates. Check yours with `show configuration protocols bgp`.
 
 `family inet unicast` stays on each neighbor, so IPv4 unicast is not affected, but the session resets once when the family list changes.
 
@@ -82,7 +79,7 @@ On a PE, `NLRI for this session` and `NLRI advertised by peer` both list `inet-u
 * `vlan-id all` creates a separate learning domain for each VLAN, as in the LDP VPLS lab.
 * `no-tunnel-services` makes the instance use label-switched interfaces (`lsi`), one for each remote site.
 
-### Multihoming without loops
+### Multihoming
 
 vCE5-2 bridges its two uplinks. If vR7 and vR8 both forwarded for S2, a broadcast from vCE5-1 would reach vCE5-2 twice, and vCE5-2 would send each copy back into the VPLS through its other uplink.
 
