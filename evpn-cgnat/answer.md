@@ -1,4 +1,4 @@
-# EVPN with All-Active Multihoming, Type 5 Routes and CGNAT - Answer Key
+# EVPN Type 5 Routes and Internet Access through CGNAT - Answer Key
 
 | PE  | Loopback   | Site | ESI                           | LACP system ID    | CE unit  | EVPN RD          | VRF RD           |
 |-----|------------|------|-------------------------------|-------------------|----------|------------------|------------------|
@@ -7,150 +7,21 @@
 | vR2 | 172.16.0.2 | S2   | 00:00:00:00:00:00:00:00:07:02 | 00:00:00:00:07:02 | ae0.901  | 172.16.0.2:700   | 172.16.0.2:701   |
 | vR7 | 172.16.0.7 | S2   | 00:00:00:00:00:00:00:00:07:02 | 00:00:00:00:07:02 | ae0.901  | 172.16.0.7:700   | 172.16.0.7:701   |
 
-`C7-evpn` uses `target:65000:700` and `C7-l3` uses `target:65000:701`. The gateway is `irb.700`, 10.7.0.254/24 with MAC `00:00:5e:00:07:00` on every PE.
+The ESIs, LACP system IDs, `C7-evpn` (`target:65000:700`) and the gateway are preconfigured by `evpn-l2.j2`. The task configuration is `C7-l3` with `target:65000:701`. The gateway is `irb.700`, 10.7.0.254/24 with MAC `00:00:5e:00:07:00` on every PE.
 
 > [!NOTE]
-> Validated on 2026-12-13 with netlab 26.09, vJunos-router 23.4R2-S2.1 and vSRX 25.2: every configuration in this key was committed on a live lab and the outputs below were observed. Labels, MACs and timers will differ in your lab.
->
-> Task 7 was changed on 2026-12-15: CGNAT is now preconfigured, and vR7 uses a static route instead of EBGP. The new Task 7 has not been validated on a live lab yet.
+> Validated on 2026-12-19 with netlab 26.09, vJunos-router 23.4R2-S2.1 and vSRX 25.2: the lab was built with its preconfiguration, every configuration in this key was committed, and the outputs below were observed. Labels, MACs and timers will differ in your lab.
 
-## Task 1: Verify underlay
+## Preconfiguration
+
+`evpn-l2.j2` configures the EVPN Layer 2 service that the `evpn-vlan-based` lab builds by hand: `family evpn signaling` on every iBGP neighbor, the all-active ESI-LAG `ae0` on each PE, the VLAN-based instance `C7-evpn` with VLAN 900 (site 2's VLAN 901 is translated), and the anycast gateway `irb.700`, 10.7.0.254/24 with MAC `00:00:5e:00:07:00` on all four PEs.
+
+## Task 1: Verify the starting point
 
 ```
-show isis adjacency
-show ldp session
 show route table inet.3 protocol ldp
-ping mpls ldp 172.16.0.7 count 3
-```
-
-* Every core link has an IS-IS adjacency and an `Operational` LDP session.
-* Each PE has `[LDP/9]` routes in `inet.3` to the other three PE loopbacks, and vRR has routes to all four.
-
-## Task 2: BGP EVPN signaling
-
-netlab configures `family inet unicast` on each neighbor. A family on a neighbor replaces every family from the group, so `family evpn signaling` has to go on the neighbor too.
-
-```
-# vR1, vR2, vR7, vR8
-set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.10 family evpn signaling
-```
-
-```
-# vRR
-set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.1 family evpn signaling
-set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.2 family evpn signaling
-set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.7 family evpn signaling
-set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.8 family evpn signaling
-```
-
-```
 show bgp neighbor 172.16.0.10 | match NLRI
-```
-
-`NLRI for this session` lists `inet-unicast evpn`. The session resets once when the family is added.
-
-## Task 3: All-active multihoming
-
-The CE runs LACP on `ae0` over its two uplinks. It only forms one bundle if both PEs of the site present themselves as one LACP partner, so both use the same `lacp system-id`.
-
-The Ethernet segment identifier (ESI) names the link bundle in EVPN. Both PEs of a site configure the same 10-byte ESI. The first byte `00` is type 0, a value set by hand. `esi all-active` lets both PEs forward unicast for the segment. Without it the segment is single-active, and only the designated forwarder forwards.
-
-netlab created `unit 0` and an `mtu` on ge-0/0/5. A LAG member can't have units or its own MTU (`Setting mtu on ae child device is not allowed`), so the port is cleared first.
-
-```
-# vR1, vR8 - site 1
-set chassis aggregated-devices ethernet device-count 1
-delete interfaces ge-0/0/5
-set interfaces ge-0/0/5 gigether-options 802.3ad ae0
-set interfaces ae0 flexible-vlan-tagging
-set interfaces ae0 encapsulation flexible-ethernet-services
-set interfaces ae0 esi 00:00:00:00:00:00:00:00:07:01
-set interfaces ae0 esi all-active
-set interfaces ae0 aggregated-ether-options lacp active
-set interfaces ae0 aggregated-ether-options lacp system-id 00:00:00:00:07:01
-set interfaces ae0 unit 900 encapsulation vlan-bridge
-set interfaces ae0 unit 900 vlan-id 900
-```
-
-```
-# vR2, vR7 - site 2
-set chassis aggregated-devices ethernet device-count 1
-delete interfaces ge-0/0/5
-set interfaces ge-0/0/5 gigether-options 802.3ad ae0
-set interfaces ae0 flexible-vlan-tagging
-set interfaces ae0 encapsulation flexible-ethernet-services
-set interfaces ae0 esi 00:00:00:00:00:00:00:00:07:02
-set interfaces ae0 esi all-active
-set interfaces ae0 aggregated-ether-options lacp active
-set interfaces ae0 aggregated-ether-options lacp system-id 00:00:00:00:07:02
-set interfaces ae0 unit 901 encapsulation vlan-bridge
-set interfaces ae0 unit 901 vlan-id 901
-```
-
-```
-show lacp interfaces ae0
-show interfaces ae0 terse
-```
-
-* On each PE, `ae0` is up with ge-0/0/5 `Collecting distributing`.
-* On each CE, `show lacp interfaces ae0` shows both ge-0/0/5 and ge-0/0/6 `Collecting distributing`, with the same partner system ID.
-
-## Task 4: EVPN instance `C7-evpn`
-
-* `instance-type evpn` is a MAC-VRF with one broadcast domain. Its `vlan-id 900` is the VLAN of the domain. A unit with a different tag is translated, so site 2's VLAN 901 frames join the same domain as site 1's VLAN 900.
-* `protocols evpn interface` lists the ESI interfaces that EVPN advertises.
-* `routing-interface irb.700` gives the domain a Layer 3 gateway. All four PEs use the same address and the same MAC, so the CE's ARP entry for 10.7.0.254 stays valid whichever PE receives the traffic.
-
-```
-# vR1 - 172.16.0.1
-set interfaces irb unit 700 family inet address 10.7.0.254/24
-set interfaces irb unit 700 mac 00:00:5e:00:07:00
-set routing-instances C7-evpn instance-type evpn
-set routing-instances C7-evpn vlan-id 900
-set routing-instances C7-evpn interface ae0.900
-set routing-instances C7-evpn routing-interface irb.700
-set routing-instances C7-evpn route-distinguisher 172.16.0.1:700
-set routing-instances C7-evpn vrf-target target:65000:700
-set routing-instances C7-evpn protocols evpn interface ae0.900
-```
-
-```
-# vR8 - 172.16.0.8
-set interfaces irb unit 700 family inet address 10.7.0.254/24
-set interfaces irb unit 700 mac 00:00:5e:00:07:00
-set routing-instances C7-evpn instance-type evpn
-set routing-instances C7-evpn vlan-id 900
-set routing-instances C7-evpn interface ae0.900
-set routing-instances C7-evpn routing-interface irb.700
-set routing-instances C7-evpn route-distinguisher 172.16.0.8:700
-set routing-instances C7-evpn vrf-target target:65000:700
-set routing-instances C7-evpn protocols evpn interface ae0.900
-```
-
-```
-# vR2 - 172.16.0.2
-set interfaces irb unit 700 family inet address 10.7.0.254/24
-set interfaces irb unit 700 mac 00:00:5e:00:07:00
-set routing-instances C7-evpn instance-type evpn
-set routing-instances C7-evpn vlan-id 900
-set routing-instances C7-evpn interface ae0.901
-set routing-instances C7-evpn routing-interface irb.700
-set routing-instances C7-evpn route-distinguisher 172.16.0.2:700
-set routing-instances C7-evpn vrf-target target:65000:700
-set routing-instances C7-evpn protocols evpn interface ae0.901
-```
-
-```
-# vR7 - 172.16.0.7
-set interfaces irb unit 700 family inet address 10.7.0.254/24
-set interfaces irb unit 700 mac 00:00:5e:00:07:00
-set routing-instances C7-evpn instance-type evpn
-set routing-instances C7-evpn vlan-id 900
-set routing-instances C7-evpn interface ae0.901
-set routing-instances C7-evpn routing-interface irb.700
-set routing-instances C7-evpn route-distinguisher 172.16.0.7:700
-set routing-instances C7-evpn vrf-target target:65000:700
-set routing-instances C7-evpn protocols evpn interface ae0.901
+show evpn database instance C7-evpn
 ```
 
 ```
@@ -159,47 +30,21 @@ ping 10.7.0.2 count 3
 ping 10.7.0.254 count 3
 ```
 
-Both pings succeed, and repeat them from vCE7-2.
+* Each PE has `[LDP/9]` routes to the other three PE loopbacks, and `NLRI for this session` to vRR lists `inet-unicast evpn`.
+* Both pings succeed from both CEs.
+* On vR1, `show evpn database` lists 10.7.0.1 with vCE7-1's MAC against ESI `::07:01`, learned locally from ARP on `irb.700`. 10.7.0.2 is listed with vCE7-2's MAC against ESI `::07:02`, learned from the Type 2 MAC/IP routes of vR2 and vR7. The gateway 10.7.0.254 appears once, with MAC `00:00:5e:00:07:00` from `irb.700`: every PE advertises the same MAC and IP in the same VLAN.
 
-## Task 5: EVPN state
-
-```
-# vR1
-show evpn instance C7-evpn extensive
-show evpn database instance C7-evpn
-show route table C7-evpn.evpn.0
-show route table bgp.evpn.0
-```
-
-**ESI and designated forwarder:** `show evpn instance extensive` lists both ESIs. For each local ESI it shows the mode `all-active` and the designated forwarder (DF). With the default election, the PEs of a segment are ordered by address, and the VLAN number modulo the number of PEs picks the DF (900 mod 2 = 0, the first PE): vR1 for site 1 with vR8 as backup forwarder, and vR2 for site 2 with vR7 as backup.
-
-The non-DF still forwards known unicast in both directions. It drops BUM frames arriving from the core towards the CE, so the CE gets each flooded frame once.
-
-**MAC learning on vR1:** `show evpn database` shows vCE7-1's MAC with the active source `00:00:00:00:00:00:00:00:07:01`, and vCE7-2's MAC with `...07:02`. A MAC on a multihomed site is advertised against the segment, not against one PE. Both PEs of the segment advertise it, so a remote PE can send to either PE (aliasing), and if one PE fails, the segment's routes are withdrawn at once (mass withdrawal). You also see the gateway MAC `00:00:5e:00:07:00` with 10.7.0.254 from `irb.700`.
-
-**Virtual gateway ESI:** `show evpn instance extensive` also lists an ESI you didn't configure, `05:00:00:fd:e8:00:00:03:84:00` on `irb.700`. Because every PE has the same gateway address and MAC, Junos treats the gateway as one multihomed segment and builds a type 5 ESI from the AS (`fd:e8` = 65000) and the VLAN (`03:84` = 900).
-
-**Route types** in `bgp.evpn.0` (the first number of each prefix):
-
-| Type | Name                     | Used for |
-|------|--------------------------|----------|
-| 1    | Ethernet auto-discovery  | Per segment: mass withdrawal and the all-active mode. Per EVI: aliasing |
-| 2    | MAC/IP advertisement     | MAC addresses, with the IP when the PE knows it from ARP |
-| 3    | Inclusive multicast      | Where to flood BUM traffic for the instance |
-| 4    | Ethernet segment         | DF election. Only the PEs on the same segment import it |
-| 5    | IP prefix                | From Task 6 on: the VRF's IP prefixes |
-
-## Task 6: Type 5 VRF `C7-l3`
+## Task 2: Type 5 VRF `C7-l3`
 
 * The VRF takes over `irb.700` for routing, and `protocols evpn ip-prefix-routes` advertises its prefixes as EVPN Type 5 routes, not VPN-IPv4 routes.
 * `vrf-table-label` gives the VRF one label, which the Type 5 routes carry.
 * `advertise direct-nexthop` puts the next hop and label in the Type 5 route itself, with no Type 2 route needed to resolve it.
 * The export policy decides which VRF routes become Type 5 routes:
   * `direct`: the C7 subnet, and on vR7 the link to CGNAT.
-  * `hosts`: the `/32` of the CE on the PE's own site. The PE learns it from ARP, and installs it as `EVPN` with preference 7. Remote PEs need it for Task 7 (see below). Matching preference 7 keeps out the Type 5 routes learned from other PEs, which are also `EVPN` but preference 170, so no PE re-advertises another PE's routes.
-  * `static`: the default route that vR7 points at CGNAT in Task 7. The other PEs only learn it as a Type 5 route.
+  * `hosts`: the `/32` of the CE on the PE's own site. The PE learns it from ARP, and installs it as `EVPN` with preference 7. Remote PEs need it for Task 4. Matching preference 7 keeps out the Type 5 routes learned from other PEs, which are also `EVPN` but preference 170, so no PE re-advertises another PE's routes.
+  * `static`: the default route that vR7 points at CGNAT in Task 4. The other PEs only learn it as a Type 5 route.
 
-  Without any export policy, Junos exports the subnet but **not** the host `/32`s, so vCE7-1 can't reach the Internet in Task 7.
+  Without any export policy, Junos exports the subnet but **not** the host `/32`s, so vCE7-1 can't reach the Internet in Task 4.
 
 ```
 # vR1 - 172.16.0.1
@@ -281,6 +126,8 @@ set routing-instances C7-l3 protocols evpn ip-prefix-routes advertise direct-nex
 set routing-instances C7-l3 protocols evpn ip-prefix-routes export C7-t5-export
 ```
 
+## Task 3: VRF routes
+
 ```
 show route table C7-l3.inet.0
 show route table C7-l3.evpn.0
@@ -290,7 +137,21 @@ show route table C7-l3.evpn.0
 * Each PE has its own site's CE as `EVPN/7` via `irb.700`, for example `10.7.0.1/32` on vR1 and vR8, and the other site's CE as `EVPN/170` Type 5 routes from both PEs of that site.
 * On vRR, `bgp.evpn.0` has Type 5 routes such as `5:172.16.0.1:701::0::10.7.0.0::24/248` and `5:172.16.0.1:701::0::10.7.0.1::32/248`.
 
-## Task 7: Internet through CGNAT
+
+**Type 5 compared with Type 2:** for vCE7-1, vR1 advertises both routes:
+
+| | Type 2 (MAC/IP) | Type 5 (IP prefix) |
+|---|---|---|
+| Route | `2:172.16.0.1:700::900::<mac>::10.7.0.1/304` | `5:172.16.0.1:701::0::10.7.0.1::32/248` |
+| Instance, RD, RT | `C7-evpn`, `:700`, `target:65000:700` | `C7-l3`, `:701`, `target:65000:701` |
+| Carries | MAC, IP, ESI, the MAC-VRF label | Prefix and length, the VRF label, no MAC |
+| Imported by | MAC-VRFs: bridging | VRFs: routing |
+
+With `advertise direct-nexthop`, the Type 5 route carries its own next hop and label, so a remote PE can route to it without any Type 2 route.
+
+**Default export:** with no export policy, each PE exports its direct routes (the subnet) as Type 5, but not the host `/32`s that it learned as `EVPN/7` from ARP on `irb.700`. The `hosts` term of `C7-t5-export` adds them, which Task 4 needs.
+
+## Task 4: Internet through CGNAT
 
 CGNAT is preconfigured (`cgnat.j2`): zones `trust` (ge-0/0/0, to vR7) and `untrust` (ge-0/0/1, to inet), a trust-to-untrust permit policy, a static default route to 192.0.2.1, a static route for 10.7.0.0/24 back to vR7, and source NAT of 10.7.0.0/24 to the pool `203.0.113.12/32`. A pool of one address uses port translation by default, so all C7 hosts share 203.0.113.12. Nothing is configured on CGNAT in this task.
 
@@ -303,7 +164,7 @@ set routing-instances C7-l3 interface ge-0/0/6.0
 set routing-instances C7-l3 routing-options static route 0.0.0.0/0 next-hop 172.20.20.1
 ```
 
-**The other PEs** need no static route. The `static` term of `C7-t5-export` (Task 6) advertises vR7's default route as a Type 5 route, so vR1, vR2 and vR8 install it as `EVPN` with vR7 as the next hop. If the Task 6 policy has no term for static routes, the default route stays on vR7 and only vCE7-2 traffic that lands on vR7 reaches the Internet.
+**The other PEs** need no static route. The `static` term of `C7-t5-export` (Task 2) advertises vR7's default route as a Type 5 route, so vR1, vR2 and vR8 install it as `EVPN` with vR7 as the next hop. If the Task 2 policy has no term for static routes, the default route stays on vR7 and only vCE7-2 traffic that lands on vR7 reaches the Internet.
 
 ### Verification
 
@@ -341,12 +202,7 @@ show security flow session destination-prefix 192.0.2.1
 
 | Symptom | Cause |
 |---------|-------|
-| NLRI shows only `inet-unicast`; `bgp.evpn.0` empty | `family evpn signaling` set at group level, or not on vRR |
-| Commit error on ge-0/0/5, `Setting mtu on ae child device is not allowed` | `unit 0` or `mtu` from netlab still on a LAG member |
-| CE bundles only one uplink | `lacp system-id` differs between the two PEs of the site |
-| Only one PE of a site forwards unicast | `esi all-active` missing |
-| CE receives flooded frames twice, or MACs move | Different ESI values on the two PEs of a site, so EVPN sees two single-homed segments |
-| Ping between CEs fails, but each pings the gateway | Units use different VLAN IDs and the instance VLAN doesn't match one site, or the ESI interface is missing from the instance |
+| No Type 5 routes on vRR | `protocols evpn ip-prefix-routes` missing in `C7-l3` |
 | Default route only on vR7 | The Type 5 export policy doesn't include static routes |
 | vCE7-2 reaches 192.0.2.1 but vCE7-1 doesn't; CGNAT flow sessions show replies | Host `/32`s not exported as Type 5, so vR7 can't resolve 10.7.0.1 behind the shared gateway MAC |
 | vR7 can't ping 172.20.20.1 from `C7-l3` | ge-0/0/6.0 not in the VRF, or its address configured in the master instance |
@@ -354,29 +210,10 @@ show security flow session destination-prefix 192.0.2.1
 
 ## Final configuration
 
+Only the task configuration. The EVPN Layer 2 service is in `evpn-l2.j2`, and CGNAT in `cgnat.j2`.
+
 ```
 # vR1
-set chassis aggregated-devices ethernet device-count 1
-delete interfaces ge-0/0/5
-set interfaces ge-0/0/5 gigether-options 802.3ad ae0
-set interfaces ae0 flexible-vlan-tagging
-set interfaces ae0 encapsulation flexible-ethernet-services
-set interfaces ae0 esi 00:00:00:00:00:00:00:00:07:01
-set interfaces ae0 esi all-active
-set interfaces ae0 aggregated-ether-options lacp active
-set interfaces ae0 aggregated-ether-options lacp system-id 00:00:00:00:07:01
-set interfaces ae0 unit 900 encapsulation vlan-bridge
-set interfaces ae0 unit 900 vlan-id 900
-set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.10 family evpn signaling
-set interfaces irb unit 700 family inet address 10.7.0.254/24
-set interfaces irb unit 700 mac 00:00:5e:00:07:00
-set routing-instances C7-evpn instance-type evpn
-set routing-instances C7-evpn vlan-id 900
-set routing-instances C7-evpn interface ae0.900
-set routing-instances C7-evpn routing-interface irb.700
-set routing-instances C7-evpn route-distinguisher 172.16.0.1:700
-set routing-instances C7-evpn vrf-target target:65000:700
-set routing-instances C7-evpn protocols evpn interface ae0.900
 set policy-options policy-statement C7-t5-export term direct from protocol direct
 set policy-options policy-statement C7-t5-export term direct then accept
 set policy-options policy-statement C7-t5-export term hosts from protocol evpn
@@ -397,27 +234,6 @@ set routing-instances C7-l3 protocols evpn ip-prefix-routes export C7-t5-export
 
 ```
 # vR8
-set chassis aggregated-devices ethernet device-count 1
-delete interfaces ge-0/0/5
-set interfaces ge-0/0/5 gigether-options 802.3ad ae0
-set interfaces ae0 flexible-vlan-tagging
-set interfaces ae0 encapsulation flexible-ethernet-services
-set interfaces ae0 esi 00:00:00:00:00:00:00:00:07:01
-set interfaces ae0 esi all-active
-set interfaces ae0 aggregated-ether-options lacp active
-set interfaces ae0 aggregated-ether-options lacp system-id 00:00:00:00:07:01
-set interfaces ae0 unit 900 encapsulation vlan-bridge
-set interfaces ae0 unit 900 vlan-id 900
-set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.10 family evpn signaling
-set interfaces irb unit 700 family inet address 10.7.0.254/24
-set interfaces irb unit 700 mac 00:00:5e:00:07:00
-set routing-instances C7-evpn instance-type evpn
-set routing-instances C7-evpn vlan-id 900
-set routing-instances C7-evpn interface ae0.900
-set routing-instances C7-evpn routing-interface irb.700
-set routing-instances C7-evpn route-distinguisher 172.16.0.8:700
-set routing-instances C7-evpn vrf-target target:65000:700
-set routing-instances C7-evpn protocols evpn interface ae0.900
 set policy-options policy-statement C7-t5-export term direct from protocol direct
 set policy-options policy-statement C7-t5-export term direct then accept
 set policy-options policy-statement C7-t5-export term hosts from protocol evpn
@@ -438,27 +254,6 @@ set routing-instances C7-l3 protocols evpn ip-prefix-routes export C7-t5-export
 
 ```
 # vR2
-set chassis aggregated-devices ethernet device-count 1
-delete interfaces ge-0/0/5
-set interfaces ge-0/0/5 gigether-options 802.3ad ae0
-set interfaces ae0 flexible-vlan-tagging
-set interfaces ae0 encapsulation flexible-ethernet-services
-set interfaces ae0 esi 00:00:00:00:00:00:00:00:07:02
-set interfaces ae0 esi all-active
-set interfaces ae0 aggregated-ether-options lacp active
-set interfaces ae0 aggregated-ether-options lacp system-id 00:00:00:00:07:02
-set interfaces ae0 unit 901 encapsulation vlan-bridge
-set interfaces ae0 unit 901 vlan-id 901
-set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.10 family evpn signaling
-set interfaces irb unit 700 family inet address 10.7.0.254/24
-set interfaces irb unit 700 mac 00:00:5e:00:07:00
-set routing-instances C7-evpn instance-type evpn
-set routing-instances C7-evpn vlan-id 900
-set routing-instances C7-evpn interface ae0.901
-set routing-instances C7-evpn routing-interface irb.700
-set routing-instances C7-evpn route-distinguisher 172.16.0.2:700
-set routing-instances C7-evpn vrf-target target:65000:700
-set routing-instances C7-evpn protocols evpn interface ae0.901
 set policy-options policy-statement C7-t5-export term direct from protocol direct
 set policy-options policy-statement C7-t5-export term direct then accept
 set policy-options policy-statement C7-t5-export term hosts from protocol evpn
@@ -479,27 +274,6 @@ set routing-instances C7-l3 protocols evpn ip-prefix-routes export C7-t5-export
 
 ```
 # vR7
-set chassis aggregated-devices ethernet device-count 1
-delete interfaces ge-0/0/5
-set interfaces ge-0/0/5 gigether-options 802.3ad ae0
-set interfaces ae0 flexible-vlan-tagging
-set interfaces ae0 encapsulation flexible-ethernet-services
-set interfaces ae0 esi 00:00:00:00:00:00:00:00:07:02
-set interfaces ae0 esi all-active
-set interfaces ae0 aggregated-ether-options lacp active
-set interfaces ae0 aggregated-ether-options lacp system-id 00:00:00:00:07:02
-set interfaces ae0 unit 901 encapsulation vlan-bridge
-set interfaces ae0 unit 901 vlan-id 901
-set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.10 family evpn signaling
-set interfaces irb unit 700 family inet address 10.7.0.254/24
-set interfaces irb unit 700 mac 00:00:5e:00:07:00
-set routing-instances C7-evpn instance-type evpn
-set routing-instances C7-evpn vlan-id 900
-set routing-instances C7-evpn interface ae0.901
-set routing-instances C7-evpn routing-interface irb.700
-set routing-instances C7-evpn route-distinguisher 172.16.0.7:700
-set routing-instances C7-evpn vrf-target target:65000:700
-set routing-instances C7-evpn protocols evpn interface ae0.901
 set policy-options policy-statement C7-t5-export term direct from protocol direct
 set policy-options policy-statement C7-t5-export term direct then accept
 set policy-options policy-statement C7-t5-export term hosts from protocol evpn
@@ -520,13 +294,3 @@ set interfaces ge-0/0/6 unit 0 family inet address 172.20.20.0/31
 set routing-instances C7-l3 interface ge-0/0/6.0
 set routing-instances C7-l3 routing-options static route 0.0.0.0/0 next-hop 172.20.20.1
 ```
-
-```
-# vRR
-set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.1 family evpn signaling
-set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.2 family evpn signaling
-set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.7 family evpn signaling
-set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.8 family evpn signaling
-```
-
-CGNAT has no task configuration: its preconfiguration is in `cgnat.j2`.
