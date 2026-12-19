@@ -78,7 +78,8 @@ show route table bgp.evpn.0
 
 > **Task 5 - C9**
 > - The C9 attachment circuits are plain tagged interfaces, not bundles. netlab created `unit 0` without a VLAN ID on ge-0/0/6.
-> - Two customers with the same addresses can only stay apart if their instances don't import each other's routes.
+> - Each instance must only import its own customer's routes. Check `show evpn database` for both instances.
+> - An EVPN instance needs `protocols evpn`, even with nothing to list under it.
 
 > **Task 6 - EVPN state**
 > - `show evpn instance extensive` lists every ESI with its designated forwarder.

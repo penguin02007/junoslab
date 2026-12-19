@@ -10,7 +10,7 @@
 `C8-evpn` uses `target:65000:800` and `C9-evpn` uses `target:65000:900`. The ESI and LACP system ID values are examples: any value works if both PEs of a site use the same one and the two sites differ.
 
 > [!NOTE]
-> Not validated on a live lab yet.
+> Validated on 2026-12-19 with netlab 26.09 and vJunos-router 23.4R2-S2.1: every configuration in this key was committed on a live lab, and the outputs below were observed. Labels, MACs and timers will differ in your lab.
 
 ## Task 1: Verify underlay
 
@@ -148,7 +148,8 @@ The ping succeeds without `DUP!` replies, and the same from vCE8-2.
 
 ## Task 5: EVPN instance `C9-evpn`
 
-* C9 needs its own instance: in the VLAN-based service, one EVPN instance carries one VLAN. Its own route target keeps C9's routes out of `C8-evpn` and the other way round, so the two customers stay apart although they use the same addresses.
+* C9 needs its own instance: in the VLAN-based service, one EVPN instance carries one VLAN. Its own route target keeps C9's routes out of `C8-evpn` and the other way round.
+* An `instance-type evpn` needs a `protocols evpn` stanza, even with no ESI interface to list. Without it the commit fails with `Protocol EVPN must be configured in the evpn instance`.
 * netlab created `unit 0` without a VLAN ID on ge-0/0/6, which a tagged interface doesn't accept, so the port is cleared first.
 * The sites are single-homed, so there is no ESI: the interface belongs to the null ESI `00:00:00:00:00:00:00:00:00:00`.
 
@@ -164,6 +165,7 @@ set routing-instances C9-evpn vlan-id 900
 set routing-instances C9-evpn interface ge-0/0/6.900
 set routing-instances C9-evpn route-distinguisher 172.16.0.1:900
 set routing-instances C9-evpn vrf-target target:65000:900
+set routing-instances C9-evpn protocols evpn
 ```
 
 ```
@@ -178,6 +180,7 @@ set routing-instances C9-evpn vlan-id 900
 set routing-instances C9-evpn interface ge-0/0/6.900
 set routing-instances C9-evpn route-distinguisher 172.16.0.7:900
 set routing-instances C9-evpn vrf-target target:65000:900
+set routing-instances C9-evpn protocols evpn
 ```
 
 ```
@@ -191,7 +194,8 @@ show evpn database instance C8-evpn
 show evpn database instance C9-evpn
 ```
 
-* The ping succeeds without `DUP!` replies. If both instances used the same route target, each CE would get replies from both customers.
+* The ping succeeds without `DUP!` replies.
+* If both instances used the same route target, each would import the other's routes: `show evpn database instance C9-evpn` would also list the C8 MACs, under VLAN 800. Forwarding still stays apart in this lab, because the routes carry different Ethernet tags (800 and 900), but the instances no longer hold only their own customer's state. The grader checks the databases for this.
 * `C8-evpn` holds only the MACs of vCE8-1 and vCE8-2, and `C9-evpn` only those of vCE9-1 and vCE9-2.
 
 ## Task 6: EVPN state
@@ -214,11 +218,13 @@ show route table bgp.evpn.0
 | Type | Name                     | C8 | C9 | Used for |
 |------|--------------------------|----|----|----------|
 | 1    | Ethernet auto-discovery  | yes | no | Per ESI: mass withdrawal and the all-active mode. Per EVI: aliasing |
-| 2    | MAC/IP advertisement     | yes | yes | MAC addresses |
+| 2    | MAC/IP advertisement     | yes | yes | MAC addresses, with the IP address that the PE snoops from the CE's ARP. There is no IRB, but the PE still learns the IP |
 | 3    | Inclusive multicast      | yes | yes | Where to flood BUM traffic for the instance |
 | 4    | Ethernet segment         | yes | no | DF election. Only the PEs on the same segment import it |
 
-C9 has no Type 1 or Type 4 routes, because both of them describe an Ethernet segment, and a single-homed site has none. No PE has Type 5 routes, because nothing routes in this lab.
+C9 has no Type 1 or Type 4 routes, because both of them describe an Ethernet segment, and a single-homed site has none. Type 4 routes don't appear in `C8-evpn.evpn.0` either: only the PEs of the segment import them, so look for them in `bgp.evpn.0`. No PE has Type 5 routes, because nothing routes in this lab.
+
+The second field of a Type 2 or Type 3 route is the Ethernet tag, which is the instance VLAN: `2:172.16.0.2:800::800::<mac>` for C8, `::900::` for C9.
 
 **A third VLAN for C8:** in the VLAN-based service, it needs a new EVPN instance with its own route distinguisher and route target on every PE of the customer, and its own set of Type 2 and Type 3 routes. With many VLANs per customer this adds up, which is what the VLAN-aware service (one instance, many VLANs) avoids.
 
@@ -238,7 +244,8 @@ show route table bgp.evpn.0
 
 * vCE8-1 keeps reaching vCE8-2 through vR8. LACP on vCE8-1 removes ge-0/0/5 from the bundle.
 * vR8 becomes the designated forwarder for site 1, because it is the only PE left on the segment.
-* vR1 withdraws its Type 1 per-ESI route and its Type 4 route for site 1. The remote PEs remove vR1 from the segment's next hops for every MAC of the segment at once, without waiting for the Type 2 routes (mass withdrawal).
+* vR1 has no attachment circuit left in `C8-evpn`, so it withdraws every C8 route it originated: the Type 1 per-ESI and per-EVI routes and the Type 4 route for segment `::08:01`, its Type 2 routes and its Type 3 route. On vR2, `show route table bgp.evpn.0 | match "^[1-4]:172.16.0.1:"` returns nothing.
+* The withdrawal of the Type 1 per-ESI route removes vR1 from the segment's next hops for every MAC of the segment at once, without waiting for each Type 2 route (mass withdrawal). vR2 keeps vCE8-1's MAC against ESI `::08:01`, now reached through vR8 only.
 
 ```
 # vR1
@@ -246,7 +253,7 @@ delete interfaces ge-0/0/5 disable
 commit
 ```
 
-After the link comes back and the DF election timer runs out, vR1 is again the DF for site 1 and both PEs forward for the segment.
+About a minute after the link comes back, vR1 advertises its routes again and is the DF for site 1, with vR8 as backup.
 
 ## Final configuration
 
@@ -280,6 +287,7 @@ set routing-instances C9-evpn vlan-id 900
 set routing-instances C9-evpn interface ge-0/0/6.900
 set routing-instances C9-evpn route-distinguisher 172.16.0.1:900
 set routing-instances C9-evpn vrf-target target:65000:900
+set routing-instances C9-evpn protocols evpn
 ```
 
 ```
@@ -356,6 +364,7 @@ set routing-instances C9-evpn vlan-id 900
 set routing-instances C9-evpn interface ge-0/0/6.900
 set routing-instances C9-evpn route-distinguisher 172.16.0.7:900
 set routing-instances C9-evpn vrf-target target:65000:900
+set routing-instances C9-evpn protocols evpn
 ```
 
 ```
