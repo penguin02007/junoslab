@@ -28,7 +28,7 @@ SITE_PES = {1: ("vr1", "vr8"), 2: ("vr2", "vr7")}
 SITE_CE = {1: "vce7-1", 2: "vce7-2"}
 NULL_ESI = "00:00:00:00:00:00:00:00:00:00"
 CES = {"vce7-1": "10.7.0.1", "vce7-2": "10.7.0.2"}
-GW, GW_MAC = "10.7.0.254", "00:00:5e:00:07:00"
+GW = "10.7.0.254"
 INTERNET, NAT_POOL = "192.0.2.1", "203.0.113.12"
 
 
@@ -145,6 +145,7 @@ class Grader:
         print("\nTask 4: EVPN instance C7-evpn and gateway")
         self.lab.prefetch([(n, "show configuration routing-instances C7-evpn | display set") for n in PES]
                           + [(n, "show configuration interfaces irb | display set") for n in PES])
+        macs = {}
         for node, lo in PES.items():
             cfg = self.lab.run(node, "show configuration routing-instances C7-evpn | display set")
             unit = SITE[node][1]
@@ -158,8 +159,16 @@ class Grader:
             bad = [k for k, v in checks.items() if not v]
             self.check(4, not bad, f"{node}: C7-evpn " + ("ok" if not bad else "missing " + ", ".join(bad)), cfg)
             irb = self.lab.run(node, "show configuration interfaces irb | display set")
-            self.check(4, f"address {GW}/24" in irb and f"mac {GW_MAC}" in irb,
-                       f"{node}: gateway {GW}/24 with MAC {GW_MAC}", irb)
+            addr = re.search(rf"family inet address ({re.escape(GW)}/\d+)", irb)
+            self.check(4, addr and addr.group(1) == f"{GW}/24",
+                       f"{node}: gateway {addr.group(1) if addr else 'none'} (expected {GW}/24)", irb)
+            mac = re.search(r" mac ((?:[0-9a-f]{2}:){5}[0-9a-f]{2})", irb, re.I)
+            macs[node] = mac.group(1).lower() if mac else None
+            self.check(4, mac, f"{node}: gateway MAC set by hand ({macs[node] or 'none'})", irb)
+        # The readme asks for the same MAC everywhere, not a specific value.
+        found = ", ".join(f"{n} {m or 'none'}" for n, m in macs.items())
+        self.check(4, None not in macs.values() and len(set(macs.values())) == 1,
+                   f"all PEs use the same gateway MAC ({found})")
         for ce, addr in CES.items():
             for dest in [a for c, a in CES.items() if c != ce] + [GW]:
                 ok, out = self.lab.ping(ce, dest)
