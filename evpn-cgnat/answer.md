@@ -10,7 +10,7 @@
 The ESIs, LACP system IDs, `C7-evpn` (`target:65000:700`) and the gateway are preconfigured by `evpn-l2.j2`. The task configuration is `C7-l3` with `target:65000:701`. The gateway is `irb.700`, 10.7.0.254/24 with MAC `00:00:5e:00:07:00` on every PE.
 
 > [!NOTE]
-> Not validated on a live lab yet.
+> Validated on 2026-12-19 with netlab 26.09, vJunos-router 23.4R2-S2.1 and vSRX 25.2: the lab was built with its preconfiguration, every configuration in this key was committed, and the outputs below were observed. Labels, MACs and timers will differ in your lab.
 
 ## Preconfiguration
 
@@ -32,7 +32,7 @@ ping 10.7.0.254 count 3
 
 * Each PE has `[LDP/9]` routes to the other three PE loopbacks, and `NLRI for this session` to vRR lists `inet-unicast evpn`.
 * Both pings succeed from both CEs.
-* On vR1, `show evpn database` lists 10.7.0.1 with vCE7-1's MAC against ESI `::07:01`, learned locally from ARP on `irb.700`. 10.7.0.2 is listed with vCE7-2's MAC against ESI `::07:02`, learned from the Type 2 MAC/IP routes of vR2 and vR7. The gateway 10.7.0.254 appears with MAC `00:00:5e:00:07:00`, from `irb.700` and from every other PE.
+* On vR1, `show evpn database` lists 10.7.0.1 with vCE7-1's MAC against ESI `::07:01`, learned locally from ARP on `irb.700`. 10.7.0.2 is listed with vCE7-2's MAC against ESI `::07:02`, learned from the Type 2 MAC/IP routes of vR2 and vR7. The gateway 10.7.0.254 appears once, with MAC `00:00:5e:00:07:00` from `irb.700`: every PE advertises the same MAC and IP in the same VLAN.
 
 ## Task 2: Type 5 VRF `C7-l3`
 

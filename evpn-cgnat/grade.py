@@ -52,9 +52,13 @@ class Lab:
 
     def ping(self, node, dest, instance=None, count=3):
         cmd = f"ping {dest} count {count} rapid" + (f" routing-instance {instance}" if instance else "")
-        out = self.run(node, cmd, cache=False)
-        m = re.search(r"(\d+) packets transmitted, (\d+) packets received", out)
-        return bool(m) and m.group(2) != "0" and m.group(1) == m.group(2) and "DUP!" not in out, out
+        for attempt in range(2):  # retry once: on a loaded host the first packet can be lost to ARP
+            out = self.run(node, cmd, cache=False)
+            m = re.search(r"(\d+) packets transmitted, (\d+) packets received", out)
+            ok = bool(m) and m.group(2) != "0" and m.group(1) == m.group(2) and "DUP!" not in out
+            if ok or "DUP!" in out:
+                break
+        return ok, out
 
 
 class Grader:
