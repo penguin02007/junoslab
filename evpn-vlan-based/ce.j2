@@ -1,0 +1,31 @@
+{# Customer CEs. Set format, because netlab creates unit 0 and an MTU on every link interface:
+   - C8 (vce8-1, vce8-2) bundles both uplinks into ae0 with LACP. A LAG member can't have logical
+     units or an MTU of its own, so the deletes free ge-0/0/5 and ge-0/0/6 for the bundle.
+   - C9 (vce9-1, vce9-2) has one uplink, ge-0/0/5. Unit 0 has no VLAN ID, so it goes.
+   Both customers use 192.168.100.0/24: .1 at site 1 and .2 at site 2. #}
+{% set ce_sites = {
+  'vce8-1': { 'host': 1, 'vlan': 800, 'lag': [ 'ge-0/0/5', 'ge-0/0/6' ] },
+  'vce8-2': { 'host': 2, 'vlan': 801, 'lag': [ 'ge-0/0/5', 'ge-0/0/6' ] },
+  'vce9-1': { 'host': 1, 'vlan': 900, 'port': 'ge-0/0/5' },
+  'vce9-2': { 'host': 2, 'vlan': 900, 'port': 'ge-0/0/5' },
+} %}
+{% set site = ce_sites[inventory_hostname] %}
+{% if site.lag is defined %}
+set chassis aggregated-devices ethernet device-count 1
+{%   for port in site.lag %}
+delete interfaces {{ port }} unit 0
+delete interfaces {{ port }} mtu
+set interfaces {{ port }} gigether-options 802.3ad ae0
+{%   endfor %}
+{%   set ifd = 'ae0' %}
+set interfaces ae0 description "C8 uplinks"
+set interfaces ae0 aggregated-ether-options lacp active
+{% else %}
+{%   set ifd = site.port %}
+delete interfaces {{ ifd }} unit 0
+delete interfaces {{ ifd }} mtu
+{% endif %}
+set interfaces {{ ifd }} vlan-tagging
+set interfaces {{ ifd }} unit {{ site.vlan }} description "VLAN {{ site.vlan }}"
+set interfaces {{ ifd }} unit {{ site.vlan }} vlan-id {{ site.vlan }}
+set interfaces {{ ifd }} unit {{ site.vlan }} family inet address 192.168.100.{{ site.host }}/24

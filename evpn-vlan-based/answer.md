@@ -1,0 +1,367 @@
+# EVPN VLAN-Based Service - Answer Key
+
+| PE  | Loopback   | C8 site | ESI                           | LACP system ID    | C8 unit | C9 unit      | C8 RD          | C9 RD          |
+|-----|------------|---------|-------------------------------|-------------------|---------|--------------|----------------|----------------|
+| vR1 | 172.16.0.1 | S1      | 00:00:00:00:00:00:00:00:08:01 | 00:00:00:00:08:01 | ae0.800 | ge-0/0/6.900 | 172.16.0.1:800 | 172.16.0.1:900 |
+| vR8 | 172.16.0.8 | S1      | 00:00:00:00:00:00:00:00:08:01 | 00:00:00:00:08:01 | ae0.800 |              | 172.16.0.8:800 |                |
+| vR2 | 172.16.0.2 | S2      | 00:00:00:00:00:00:00:00:08:02 | 00:00:00:00:08:02 | ae0.801 |              | 172.16.0.2:800 |                |
+| vR7 | 172.16.0.7 | S2      | 00:00:00:00:00:00:00:00:08:02 | 00:00:00:00:08:02 | ae0.801 | ge-0/0/6.900 | 172.16.0.7:800 | 172.16.0.7:900 |
+
+`C8-evpn` uses `target:65000:800` and `C9-evpn` uses `target:65000:900`. The ESI and LACP system ID values are examples: any value works if both PEs of a site use the same one and the two sites differ.
+
+> [!NOTE]
+> Not validated on a live lab yet.
+
+## Task 1: Verify underlay
+
+```
+show isis adjacency
+show ldp session
+show route table inet.3 protocol ldp
+ping mpls ldp 172.16.0.7 count 3
+```
+
+* Every core link has an IS-IS adjacency and an `Operational` LDP session.
+* Each PE has `[LDP/9]` routes in `inet.3` to the other three PE loopbacks, and vRR has routes to all four.
+
+## Task 2: BGP EVPN signaling
+
+netlab configures `family inet unicast` on each neighbor. A family on a neighbor replaces every family from the group, so `family evpn signaling` has to go on the neighbor too.
+
+```
+# vR1, vR2, vR7, vR8
+set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.10 family evpn signaling
+```
+
+```
+# vRR
+set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.1 family evpn signaling
+set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.2 family evpn signaling
+set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.7 family evpn signaling
+set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.8 family evpn signaling
+```
+
+```
+show bgp neighbor 172.16.0.10 | match NLRI
+```
+
+`NLRI for this session` lists `inet-unicast evpn`. The session resets once when the family is added.
+
+## Task 3: All-active multihoming for C8
+
+The CE runs LACP on `ae0` over its two uplinks. It only forms one bundle if both PEs of the site present themselves as one LACP partner, so both use the same `lacp system-id`.
+
+The Ethernet segment identifier (ESI) names the link bundle in EVPN. Both PEs of a site configure the same 10-byte ESI. The first byte `00` is type 0, a value set by hand. `esi all-active` lets both PEs forward unicast for the segment. Without it the segment is single-active, and only the designated forwarder forwards.
+
+netlab created `unit 0` and an `mtu` on ge-0/0/5. A LAG member can't have units or its own MTU (`Setting mtu on ae child device is not allowed`), so the port is cleared first.
+
+```
+# vR1, vR8 - site 1
+set chassis aggregated-devices ethernet device-count 1
+delete interfaces ge-0/0/5
+set interfaces ge-0/0/5 gigether-options 802.3ad ae0
+set interfaces ae0 flexible-vlan-tagging
+set interfaces ae0 encapsulation flexible-ethernet-services
+set interfaces ae0 esi 00:00:00:00:00:00:00:00:08:01
+set interfaces ae0 esi all-active
+set interfaces ae0 aggregated-ether-options lacp active
+set interfaces ae0 aggregated-ether-options lacp system-id 00:00:00:00:08:01
+set interfaces ae0 unit 800 encapsulation vlan-bridge
+set interfaces ae0 unit 800 vlan-id 800
+```
+
+```
+# vR2, vR7 - site 2
+set chassis aggregated-devices ethernet device-count 1
+delete interfaces ge-0/0/5
+set interfaces ge-0/0/5 gigether-options 802.3ad ae0
+set interfaces ae0 flexible-vlan-tagging
+set interfaces ae0 encapsulation flexible-ethernet-services
+set interfaces ae0 esi 00:00:00:00:00:00:00:00:08:02
+set interfaces ae0 esi all-active
+set interfaces ae0 aggregated-ether-options lacp active
+set interfaces ae0 aggregated-ether-options lacp system-id 00:00:00:00:08:02
+set interfaces ae0 unit 801 encapsulation vlan-bridge
+set interfaces ae0 unit 801 vlan-id 801
+```
+
+```
+show lacp interfaces ae0
+show interfaces ae0 terse
+```
+
+* On each PE, `ae0` is up with ge-0/0/5 `Collecting distributing`.
+* On each C8 CE, `show lacp interfaces ae0` shows both ge-0/0/5 and ge-0/0/6 `Collecting distributing`, with the same partner system ID.
+
+## Task 4: EVPN instance `C8-evpn`
+
+* `instance-type evpn` is a MAC-VRF with exactly one broadcast domain: the VLAN-based service. Its `vlan-id` is the VLAN of the domain, and it must be the same on every PE of the instance.
+* The unit's `vlan-id` is the tag on the wire to the CE, so it only has to match the local CE. When it differs from the instance VLAN, the PE swaps the tag: site 2's unit shows `In(swap .800) Out(swap .801)` in `show interfaces ae0.801`.
+* `protocols evpn interface` lists the ESI interfaces that EVPN advertises.
+
+```
+# vR1 - 172.16.0.1
+set routing-instances C8-evpn instance-type evpn
+set routing-instances C8-evpn vlan-id 800
+set routing-instances C8-evpn interface ae0.800
+set routing-instances C8-evpn route-distinguisher 172.16.0.1:800
+set routing-instances C8-evpn vrf-target target:65000:800
+set routing-instances C8-evpn protocols evpn interface ae0.800
+```
+
+```
+# vR8 - 172.16.0.8
+set routing-instances C8-evpn instance-type evpn
+set routing-instances C8-evpn vlan-id 800
+set routing-instances C8-evpn interface ae0.800
+set routing-instances C8-evpn route-distinguisher 172.16.0.8:800
+set routing-instances C8-evpn vrf-target target:65000:800
+set routing-instances C8-evpn protocols evpn interface ae0.800
+```
+
+```
+# vR2 - 172.16.0.2
+set routing-instances C8-evpn instance-type evpn
+set routing-instances C8-evpn vlan-id 800
+set routing-instances C8-evpn interface ae0.801
+set routing-instances C8-evpn route-distinguisher 172.16.0.2:800
+set routing-instances C8-evpn vrf-target target:65000:800
+set routing-instances C8-evpn protocols evpn interface ae0.801
+```
+
+```
+# vR7 - 172.16.0.7
+set routing-instances C8-evpn instance-type evpn
+set routing-instances C8-evpn vlan-id 800
+set routing-instances C8-evpn interface ae0.801
+set routing-instances C8-evpn route-distinguisher 172.16.0.7:800
+set routing-instances C8-evpn vrf-target target:65000:800
+set routing-instances C8-evpn protocols evpn interface ae0.801
+```
+
+```
+# vCE8-1
+ping 192.168.100.2 count 3
+```
+
+The ping succeeds without `DUP!` replies, and the same from vCE8-2.
+
+## Task 5: EVPN instance `C9-evpn`
+
+* C9 needs its own instance: in the VLAN-based service, one EVPN instance carries one VLAN. Its own route target keeps C9's routes out of `C8-evpn` and the other way round, so the two customers stay apart although they use the same addresses.
+* netlab created `unit 0` without a VLAN ID on ge-0/0/6, which a tagged interface doesn't accept, so the port is cleared first.
+* The sites are single-homed, so there is no ESI: the interface belongs to the null ESI `00:00:00:00:00:00:00:00:00:00`.
+
+```
+# vR1 - 172.16.0.1
+delete interfaces ge-0/0/6
+set interfaces ge-0/0/6 flexible-vlan-tagging
+set interfaces ge-0/0/6 encapsulation flexible-ethernet-services
+set interfaces ge-0/0/6 unit 900 encapsulation vlan-bridge
+set interfaces ge-0/0/6 unit 900 vlan-id 900
+set routing-instances C9-evpn instance-type evpn
+set routing-instances C9-evpn vlan-id 900
+set routing-instances C9-evpn interface ge-0/0/6.900
+set routing-instances C9-evpn route-distinguisher 172.16.0.1:900
+set routing-instances C9-evpn vrf-target target:65000:900
+```
+
+```
+# vR7 - 172.16.0.7
+delete interfaces ge-0/0/6
+set interfaces ge-0/0/6 flexible-vlan-tagging
+set interfaces ge-0/0/6 encapsulation flexible-ethernet-services
+set interfaces ge-0/0/6 unit 900 encapsulation vlan-bridge
+set interfaces ge-0/0/6 unit 900 vlan-id 900
+set routing-instances C9-evpn instance-type evpn
+set routing-instances C9-evpn vlan-id 900
+set routing-instances C9-evpn interface ge-0/0/6.900
+set routing-instances C9-evpn route-distinguisher 172.16.0.7:900
+set routing-instances C9-evpn vrf-target target:65000:900
+```
+
+```
+# vCE9-1
+ping 192.168.100.2 count 3
+```
+
+```
+# vR1
+show evpn database instance C8-evpn
+show evpn database instance C9-evpn
+```
+
+* The ping succeeds without `DUP!` replies. If both instances used the same route target, each CE would get replies from both customers.
+* `C8-evpn` holds only the MACs of vCE8-1 and vCE8-2, and `C9-evpn` only those of vCE9-1 and vCE9-2.
+
+## Task 6: EVPN state
+
+```
+# vR1
+show evpn instance extensive
+show evpn database
+show route table C8-evpn.evpn.0
+show route table C9-evpn.evpn.0
+show route table bgp.evpn.0
+```
+
+**ESI and designated forwarder:** with the default election, the PEs of a segment are ordered by address, and the instance VLAN modulo the number of PEs picks the DF (800 mod 2 = 0, the first PE): vR1 for site 1 with vR8 as backup forwarder, and vR2 for site 2 with vR7 as backup. The non-DF still forwards known unicast in both directions. It drops BUM frames arriving from the core towards the CE, so the CE gets each flooded frame once.
+
+**MAC learning on vR1:** in `C8-evpn`, vCE8-2's MAC has the active source `00:00:00:00:00:00:00:00:08:02`, the ESI of site 2. Both vR2 and vR7 advertise it against the segment, so vR1 can send to either one (aliasing), and if one PE fails it withdraws the segment for all MACs at once (mass withdrawal). In `C9-evpn`, vCE9-2's MAC has the active source `172.16.0.7`: site 2 is single-homed, so the MAC belongs to one PE.
+
+**Route types:**
+
+| Type | Name                     | C8 | C9 | Used for |
+|------|--------------------------|----|----|----------|
+| 1    | Ethernet auto-discovery  | yes | no | Per ESI: mass withdrawal and the all-active mode. Per EVI: aliasing |
+| 2    | MAC/IP advertisement     | yes | yes | MAC addresses |
+| 3    | Inclusive multicast      | yes | yes | Where to flood BUM traffic for the instance |
+| 4    | Ethernet segment         | yes | no | DF election. Only the PEs on the same segment import it |
+
+C9 has no Type 1 or Type 4 routes, because both of them describe an Ethernet segment, and a single-homed site has none. No PE has Type 5 routes, because nothing routes in this lab.
+
+**A third VLAN for C8:** in the VLAN-based service, it needs a new EVPN instance with its own route distinguisher and route target on every PE of the customer, and its own set of Type 2 and Type 3 routes. With many VLANs per customer this adds up, which is what the VLAN-aware service (one instance, many VLANs) avoids.
+
+## Task 7: Link failure
+
+```
+# vR1
+set interfaces ge-0/0/5 disable
+commit
+```
+
+```
+# vR8, vR2
+show evpn instance C8-evpn extensive
+show route table bgp.evpn.0
+```
+
+* vCE8-1 keeps reaching vCE8-2 through vR8. LACP on vCE8-1 removes ge-0/0/5 from the bundle.
+* vR8 becomes the designated forwarder for site 1, because it is the only PE left on the segment.
+* vR1 withdraws its Type 1 per-ESI route and its Type 4 route for site 1. The remote PEs remove vR1 from the segment's next hops for every MAC of the segment at once, without waiting for the Type 2 routes (mass withdrawal).
+
+```
+# vR1
+delete interfaces ge-0/0/5 disable
+commit
+```
+
+After the link comes back and the DF election timer runs out, vR1 is again the DF for site 1 and both PEs forward for the segment.
+
+## Final configuration
+
+```
+# vR1
+set chassis aggregated-devices ethernet device-count 1
+delete interfaces ge-0/0/5
+set interfaces ge-0/0/5 gigether-options 802.3ad ae0
+set interfaces ae0 flexible-vlan-tagging
+set interfaces ae0 encapsulation flexible-ethernet-services
+set interfaces ae0 esi 00:00:00:00:00:00:00:00:08:01
+set interfaces ae0 esi all-active
+set interfaces ae0 aggregated-ether-options lacp active
+set interfaces ae0 aggregated-ether-options lacp system-id 00:00:00:00:08:01
+set interfaces ae0 unit 800 encapsulation vlan-bridge
+set interfaces ae0 unit 800 vlan-id 800
+set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.10 family evpn signaling
+set routing-instances C8-evpn instance-type evpn
+set routing-instances C8-evpn vlan-id 800
+set routing-instances C8-evpn interface ae0.800
+set routing-instances C8-evpn route-distinguisher 172.16.0.1:800
+set routing-instances C8-evpn vrf-target target:65000:800
+set routing-instances C8-evpn protocols evpn interface ae0.800
+delete interfaces ge-0/0/6
+set interfaces ge-0/0/6 flexible-vlan-tagging
+set interfaces ge-0/0/6 encapsulation flexible-ethernet-services
+set interfaces ge-0/0/6 unit 900 encapsulation vlan-bridge
+set interfaces ge-0/0/6 unit 900 vlan-id 900
+set routing-instances C9-evpn instance-type evpn
+set routing-instances C9-evpn vlan-id 900
+set routing-instances C9-evpn interface ge-0/0/6.900
+set routing-instances C9-evpn route-distinguisher 172.16.0.1:900
+set routing-instances C9-evpn vrf-target target:65000:900
+```
+
+```
+# vR8
+set chassis aggregated-devices ethernet device-count 1
+delete interfaces ge-0/0/5
+set interfaces ge-0/0/5 gigether-options 802.3ad ae0
+set interfaces ae0 flexible-vlan-tagging
+set interfaces ae0 encapsulation flexible-ethernet-services
+set interfaces ae0 esi 00:00:00:00:00:00:00:00:08:01
+set interfaces ae0 esi all-active
+set interfaces ae0 aggregated-ether-options lacp active
+set interfaces ae0 aggregated-ether-options lacp system-id 00:00:00:00:08:01
+set interfaces ae0 unit 800 encapsulation vlan-bridge
+set interfaces ae0 unit 800 vlan-id 800
+set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.10 family evpn signaling
+set routing-instances C8-evpn instance-type evpn
+set routing-instances C8-evpn vlan-id 800
+set routing-instances C8-evpn interface ae0.800
+set routing-instances C8-evpn route-distinguisher 172.16.0.8:800
+set routing-instances C8-evpn vrf-target target:65000:800
+set routing-instances C8-evpn protocols evpn interface ae0.800
+```
+
+```
+# vR2
+set chassis aggregated-devices ethernet device-count 1
+delete interfaces ge-0/0/5
+set interfaces ge-0/0/5 gigether-options 802.3ad ae0
+set interfaces ae0 flexible-vlan-tagging
+set interfaces ae0 encapsulation flexible-ethernet-services
+set interfaces ae0 esi 00:00:00:00:00:00:00:00:08:02
+set interfaces ae0 esi all-active
+set interfaces ae0 aggregated-ether-options lacp active
+set interfaces ae0 aggregated-ether-options lacp system-id 00:00:00:00:08:02
+set interfaces ae0 unit 801 encapsulation vlan-bridge
+set interfaces ae0 unit 801 vlan-id 801
+set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.10 family evpn signaling
+set routing-instances C8-evpn instance-type evpn
+set routing-instances C8-evpn vlan-id 800
+set routing-instances C8-evpn interface ae0.801
+set routing-instances C8-evpn route-distinguisher 172.16.0.2:800
+set routing-instances C8-evpn vrf-target target:65000:800
+set routing-instances C8-evpn protocols evpn interface ae0.801
+```
+
+```
+# vR7
+set chassis aggregated-devices ethernet device-count 1
+delete interfaces ge-0/0/5
+set interfaces ge-0/0/5 gigether-options 802.3ad ae0
+set interfaces ae0 flexible-vlan-tagging
+set interfaces ae0 encapsulation flexible-ethernet-services
+set interfaces ae0 esi 00:00:00:00:00:00:00:00:08:02
+set interfaces ae0 esi all-active
+set interfaces ae0 aggregated-ether-options lacp active
+set interfaces ae0 aggregated-ether-options lacp system-id 00:00:00:00:08:02
+set interfaces ae0 unit 801 encapsulation vlan-bridge
+set interfaces ae0 unit 801 vlan-id 801
+set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.10 family evpn signaling
+set routing-instances C8-evpn instance-type evpn
+set routing-instances C8-evpn vlan-id 800
+set routing-instances C8-evpn interface ae0.801
+set routing-instances C8-evpn route-distinguisher 172.16.0.7:800
+set routing-instances C8-evpn vrf-target target:65000:800
+set routing-instances C8-evpn protocols evpn interface ae0.801
+delete interfaces ge-0/0/6
+set interfaces ge-0/0/6 flexible-vlan-tagging
+set interfaces ge-0/0/6 encapsulation flexible-ethernet-services
+set interfaces ge-0/0/6 unit 900 encapsulation vlan-bridge
+set interfaces ge-0/0/6 unit 900 vlan-id 900
+set routing-instances C9-evpn instance-type evpn
+set routing-instances C9-evpn vlan-id 900
+set routing-instances C9-evpn interface ge-0/0/6.900
+set routing-instances C9-evpn route-distinguisher 172.16.0.7:900
+set routing-instances C9-evpn vrf-target target:65000:900
+```
+
+```
+# vRR
+set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.1 family evpn signaling
+set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.2 family evpn signaling
+set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.7 family evpn signaling
+set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.8 family evpn signaling
+```
