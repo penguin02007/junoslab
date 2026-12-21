@@ -10,7 +10,8 @@ Run on the netlab host, where the lab containers resolve as clab-ml-<id>-<node>:
 The script only runs operational commands (show, ping). It needs sshpass.
 Values the readme leaves open (ESIs, LACP system IDs, unit numbers, the instance VLAN) are read
 from the devices and checked for consistency, not compared with answer.md.
-The explanations asked for in Tasks 6 and 7 are not graded, and neither is the failover in Task 7.
+Task 7 (failover) and the explanations asked for in Task 6 are not graded. Task 8 checks the
+duplicate MAC detection settings and that no MAC is currently suppressed; it doesn't trigger a flap.
 """
 import argparse
 import ipaddress
@@ -31,6 +32,7 @@ CES = {"vce8-1": "192.168.100.1", "vce8-2": "192.168.100.2"}  # C8, used by the 
 C8 = {"vce8-1": "192.168.100.1", "vce8-2": "192.168.100.2"}
 C9 = {"vce9-1": "192.168.100.1", "vce9-2": "192.168.100.2"}
 C9_PES = {"vr1": "vce9-1", "vr7": "vce9-2"}  # single-homed on ge-0/0/6
+TASKS = [1, 2, 3, 4, 5, 6, 8]  # Task 7 (failover) is not graded
 CE_IFD = {"vce8-1": "ae0", "vce8-2": "ae0", "vce9-1": "ge-0/0/5", "vce9-2": "ge-0/0/5"}
 
 
@@ -227,6 +229,27 @@ class Grader:
             up = re.findall(r"(ge-0/0/[56])\s+Current.*Collecting distributing", lacp)
             self.check(3, len(set(up)) == 2, f"{ce}: both uplinks in ae0 ({', '.join(sorted(set(up))) or 'none'})", lacp)
 
+    # ---- Task 8 ---------------------------------------------------------------------------
+    DMD = {"detection-threshold": "3", "detection-window": "60", "auto-recovery-time": "5"}
+
+    def task8(self):
+        print("\nTask 8: MAC flap suppression")
+        pairs = [(n, "C8-evpn") for n in PES] + [(n, "C9-evpn") for n in C9_PES]
+        self.lab.prefetch([(n, f"show configuration routing-instances {i} | display set") for n, i in pairs]
+                          + [(n, "show evpn database state duplicate") for n in PES])
+        for node, inst in pairs:
+            cfg = self.instance(node, inst)
+            got = dict(re.findall(r"duplicate-mac-detection (\S+) (\S+)", cfg))
+            ok = all(got.get(k) == v for k, v in self.DMD.items())
+            shown = ", ".join(f"{k} {got.get(k, '-')}" for k in self.DMD)
+            self.check(8, ok, f"{node}: {inst} duplicate-mac-detection {shown}", cfg)
+        for node in PES:
+            out = self.lab.run(node, "show evpn database state duplicate")
+            # a 6-byte MAC, not the first bytes of a 10-byte ESI in the "Active source" column
+            macs = re.findall(r"(?<![0-9a-f:])(?:[0-9a-f]{2}:){5}[0-9a-f]{2}(?![0-9a-f:])", out, re.I)
+            ok = "error" not in out.lower() and not macs
+            self.check(8, ok, f"{node}: no suppressed MAC ({', '.join(sorted(set(macs))) or 'none'})", out)
+
     def summary(self):
         print("\nSummary")
         total_ok = total = 0
@@ -245,14 +268,14 @@ class Grader:
 def main():
     ap = argparse.ArgumentParser(description="Grade the evpn-vlan-based lab")
     ap.add_argument("--id", required=True, help="netlab multilab ID (containers are clab-ml-<id>-<node>)")
-    ap.add_argument("--task", type=int, nargs="*", choices=range(1, 7), help="tasks to grade (default: 1-6)")
+    ap.add_argument("--task", type=int, nargs="*", choices=TASKS, help="tasks to grade (default: 1-6 and 8)")
     ap.add_argument("--user", default="admin")
     ap.add_argument("--password", default="admin@123")
     ap.add_argument("-v", "--verbose", action="store_true", help="show device output for failed checks")
     args = ap.parse_args()
 
     grader = Grader(Lab(args.id, args.user, args.password, args.verbose))
-    for task in args.task or range(1, 7):
+    for task in args.task or TASKS:
         getattr(grader, f"task{task}")()
     sys.exit(0 if grader.summary() else 1)
 

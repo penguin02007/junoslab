@@ -255,6 +255,50 @@ commit
 
 About a minute after the link comes back, vR1 advertises its routes again and is the DF for site 1, with vR8 as backup.
 
+## Task 8: MAC flap suppression
+
+* Each Type 2 route can carry a MAC mobility extended community with a sequence number. When a MAC address shows up behind a different PE or ESI, the PE that learns it advertises it with a higher sequence number, and the others treat it as a move.
+* `duplicate-mac-detection` counts these moves per MAC address. When a MAC moves `detection-threshold` times within `detection-window` seconds, the PE marks it as a duplicate and stops advertising it: `show evpn database mac-address <mac> extensive` shows `State: 0x1 <Duplicate-Detected>` and `MAC advertisement route status: Not created (duplicate MAC suppression)`. A loop or two hosts using the same MAC address then can't keep the control plane churning.
+* `auto-recovery-time` is in **minutes**, while `detection-window` is in seconds: with `auto-recovery-time 5`, the PE shows `Duplicate MAC auto recovery timer: 00:04:42` shortly after detection. Without `auto-recovery-time`, a suppressed MAC stays suppressed until it is cleared by hand.
+* The defaults are 5 moves within 180 seconds, with no auto recovery.
+* A MAC address of an all-active site is advertised by both PEs against the same ESI. Its source is the segment, not either PE, so traffic arriving through vR1 and then vR8 isn't a move. Only a change of segment, or of PE for a single-homed site, counts.
+
+```
+# vR1, vR8, vR2, vR7
+set routing-instances C8-evpn protocols evpn duplicate-mac-detection detection-threshold 3
+set routing-instances C8-evpn protocols evpn duplicate-mac-detection detection-window 60
+set routing-instances C8-evpn protocols evpn duplicate-mac-detection auto-recovery-time 5
+```
+
+```
+# vR1, vR7
+set routing-instances C9-evpn protocols evpn duplicate-mac-detection detection-threshold 3
+set routing-instances C9-evpn protocols evpn duplicate-mac-detection detection-window 60
+set routing-instances C9-evpn protocols evpn duplicate-mac-detection auto-recovery-time 5
+```
+
+```
+show evpn database state duplicate
+show evpn database extensive
+show evpn instance C8-evpn extensive | match Duplicate
+clear evpn duplicate-mac-suppression
+```
+
+* `show evpn instance extensive` lists the threshold, window and auto-recovery time of the instance.
+* `show evpn database state duplicate` lists the suppressed MAC addresses. It prints nothing while nothing is suppressed.
+* Only the PE that sees the move that reaches the threshold suppresses the MAC. The other PEs keep it and show the move in its `Mobility history`.
+
+**Testing it:** make two sites use the same MAC address, for example by setting `mac` on vCE9-2's ge-0/0/5 to vCE9-1's MAC address. Sending from both CEs is not enough: a PE that already has the MAC as a local entry only refreshes it, so the database records one move and then nothing. A move is a new local learn, so take turns, and clear the MAC table on the sending site's PE first:
+
+```
+# before each turn, on the PE(s) of the site about to send
+clear evpn mac-table instance C9-evpn
+# then on that site's CE
+ping 192.168.100.254 count 3
+```
+
+The address doesn't need to answer: the CE broadcasts ARP from the duplicate MAC, which is enough to learn it. After three turns within 60 seconds, one PE lists the MAC in `show evpn database state duplicate`. To undo it, delete the `mac` statement on the CE, run `clear evpn duplicate-mac-suppression` on the PEs, and `clear arp` on the CEs.
+
 ## Final configuration
 
 ```
@@ -277,6 +321,9 @@ set routing-instances C8-evpn interface ae0.800
 set routing-instances C8-evpn route-distinguisher 172.16.0.1:800
 set routing-instances C8-evpn vrf-target target:65000:800
 set routing-instances C8-evpn protocols evpn interface ae0.800
+set routing-instances C8-evpn protocols evpn duplicate-mac-detection detection-threshold 3
+set routing-instances C8-evpn protocols evpn duplicate-mac-detection detection-window 60
+set routing-instances C8-evpn protocols evpn duplicate-mac-detection auto-recovery-time 5
 delete interfaces ge-0/0/6
 set interfaces ge-0/0/6 flexible-vlan-tagging
 set interfaces ge-0/0/6 encapsulation flexible-ethernet-services
@@ -288,6 +335,9 @@ set routing-instances C9-evpn interface ge-0/0/6.900
 set routing-instances C9-evpn route-distinguisher 172.16.0.1:900
 set routing-instances C9-evpn vrf-target target:65000:900
 set routing-instances C9-evpn protocols evpn
+set routing-instances C9-evpn protocols evpn duplicate-mac-detection detection-threshold 3
+set routing-instances C9-evpn protocols evpn duplicate-mac-detection detection-window 60
+set routing-instances C9-evpn protocols evpn duplicate-mac-detection auto-recovery-time 5
 ```
 
 ```
@@ -310,6 +360,9 @@ set routing-instances C8-evpn interface ae0.800
 set routing-instances C8-evpn route-distinguisher 172.16.0.8:800
 set routing-instances C8-evpn vrf-target target:65000:800
 set routing-instances C8-evpn protocols evpn interface ae0.800
+set routing-instances C8-evpn protocols evpn duplicate-mac-detection detection-threshold 3
+set routing-instances C8-evpn protocols evpn duplicate-mac-detection detection-window 60
+set routing-instances C8-evpn protocols evpn duplicate-mac-detection auto-recovery-time 5
 ```
 
 ```
@@ -332,6 +385,9 @@ set routing-instances C8-evpn interface ae0.801
 set routing-instances C8-evpn route-distinguisher 172.16.0.2:800
 set routing-instances C8-evpn vrf-target target:65000:800
 set routing-instances C8-evpn protocols evpn interface ae0.801
+set routing-instances C8-evpn protocols evpn duplicate-mac-detection detection-threshold 3
+set routing-instances C8-evpn protocols evpn duplicate-mac-detection detection-window 60
+set routing-instances C8-evpn protocols evpn duplicate-mac-detection auto-recovery-time 5
 ```
 
 ```
@@ -354,6 +410,9 @@ set routing-instances C8-evpn interface ae0.801
 set routing-instances C8-evpn route-distinguisher 172.16.0.7:800
 set routing-instances C8-evpn vrf-target target:65000:800
 set routing-instances C8-evpn protocols evpn interface ae0.801
+set routing-instances C8-evpn protocols evpn duplicate-mac-detection detection-threshold 3
+set routing-instances C8-evpn protocols evpn duplicate-mac-detection detection-window 60
+set routing-instances C8-evpn protocols evpn duplicate-mac-detection auto-recovery-time 5
 delete interfaces ge-0/0/6
 set interfaces ge-0/0/6 flexible-vlan-tagging
 set interfaces ge-0/0/6 encapsulation flexible-ethernet-services
@@ -365,6 +424,9 @@ set routing-instances C9-evpn interface ge-0/0/6.900
 set routing-instances C9-evpn route-distinguisher 172.16.0.7:900
 set routing-instances C9-evpn vrf-target target:65000:900
 set routing-instances C9-evpn protocols evpn
+set routing-instances C9-evpn protocols evpn duplicate-mac-detection detection-threshold 3
+set routing-instances C9-evpn protocols evpn duplicate-mac-detection detection-window 60
+set routing-instances C9-evpn protocols evpn duplicate-mac-detection auto-recovery-time 5
 ```
 
 ```

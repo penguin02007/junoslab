@@ -49,6 +49,8 @@ C8 and C9 use the same addresses. Each customer must only reach its own other si
    - Which routes does vR1 withdraw, and how do the remote PEs react?
    - Re-enable the link and check that the site returns to its previous state.
 
+8. Protect both instances against MAC address flapping. On every PE, a MAC address that moves between sites 3 times within 60 seconds must be suppressed, and released automatically after 5 minutes.
+
 > [!Verification]
 ```
 show bgp neighbor 172.16.0.10 | match NLRI
@@ -58,6 +60,7 @@ show evpn database
 show route table C8-evpn.evpn.0
 show route table C9-evpn.evpn.0
 show route table bgp.evpn.0
+show evpn database state duplicate
 ```
 
 > [!Tips]
@@ -88,9 +91,13 @@ show route table bgp.evpn.0
 > **Task 7 - failure**
 > - Watch `show route table bgp.evpn.0` on vR2 before and after the change. Type 1 routes come in two kinds, per ESI and per EVI.
 
+> **Task 8 - MAC flapping**
+> - EVPN tracks moves with the MAC mobility sequence number in Type 2 routes. The suppression settings belong to each instance's `protocols evpn`.
+> - Check the units of each timer: they aren't all in seconds.
+
 # Grading
 
-`grade.py` checks Tasks 1 to 6 with show and ping commands only. Run it on the netlab host with the lab's multilab ID:
+`grade.py` checks Tasks 1 to 6 and Task 8 with show and ping commands only. Run it on the netlab host with the lab's multilab ID:
 
 ```
 python3 grade.py --id <lab id>             # all tasks
@@ -98,4 +105,4 @@ python3 grade.py --id <lab id> --task 3 5  # selected tasks
 python3 grade.py --id <lab id> -v          # include device output for failed checks
 ```
 
-The explanations asked for in Tasks 6 and 7, and the failover test in Task 7, are not graded. Run the grader with the link enabled.
+Task 7 and the explanations asked for in Tasks 6 and 8 are not graded. Task 8 is graded on its configuration and on no MAC being suppressed. Run the grader with the link enabled.
