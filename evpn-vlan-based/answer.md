@@ -97,7 +97,7 @@ show interfaces ae0 terse
 
 * `instance-type evpn` is a MAC-VRF with exactly one broadcast domain: the VLAN-based service. Its `vlan-id` is the VLAN of the domain, and it must be the same on every PE of the instance.
 * The unit's `vlan-id` is the tag on the wire to the CE, so it only has to match the local CE. When it differs from the instance VLAN, the PE swaps the tag: site 2's unit shows `In(swap .800) Out(swap .801)` in `show interfaces ae0.801`.
-* `protocols evpn interface` lists the ESI interfaces that EVPN advertises.
+* `protocols evpn` must exist in an `instance-type evpn`, but nothing needs to be listed under it: every interface of the instance is an EVPN interface, and its ESI comes from `ae0`. `protocols evpn interface` is only needed for per-interface EVPN options.
 
 ```
 # vR1 - 172.16.0.1
@@ -106,7 +106,7 @@ set routing-instances C8-evpn vlan-id 800
 set routing-instances C8-evpn interface ae0.800
 set routing-instances C8-evpn route-distinguisher 172.16.0.1:800
 set routing-instances C8-evpn vrf-target target:65000:800
-set routing-instances C8-evpn protocols evpn interface ae0.800
+set routing-instances C8-evpn protocols evpn
 ```
 
 ```
@@ -116,7 +116,7 @@ set routing-instances C8-evpn vlan-id 800
 set routing-instances C8-evpn interface ae0.800
 set routing-instances C8-evpn route-distinguisher 172.16.0.8:800
 set routing-instances C8-evpn vrf-target target:65000:800
-set routing-instances C8-evpn protocols evpn interface ae0.800
+set routing-instances C8-evpn protocols evpn
 ```
 
 ```
@@ -126,7 +126,7 @@ set routing-instances C8-evpn vlan-id 800
 set routing-instances C8-evpn interface ae0.801
 set routing-instances C8-evpn route-distinguisher 172.16.0.2:800
 set routing-instances C8-evpn vrf-target target:65000:800
-set routing-instances C8-evpn protocols evpn interface ae0.801
+set routing-instances C8-evpn protocols evpn
 ```
 
 ```
@@ -136,7 +136,7 @@ set routing-instances C8-evpn vlan-id 800
 set routing-instances C8-evpn interface ae0.801
 set routing-instances C8-evpn route-distinguisher 172.16.0.7:800
 set routing-instances C8-evpn vrf-target target:65000:800
-set routing-instances C8-evpn protocols evpn interface ae0.801
+set routing-instances C8-evpn protocols evpn
 ```
 
 ```
@@ -149,7 +149,7 @@ The ping succeeds without `DUP!` replies, and the same from vCE8-2.
 ## Task 5: EVPN instance `C9-evpn`
 
 * C9 needs its own instance: in the VLAN-based service, one EVPN instance carries one VLAN. Its own route target keeps C9's routes out of `C8-evpn` and the other way round.
-* An `instance-type evpn` needs a `protocols evpn` stanza, even with no ESI interface to list. Without it the commit fails with `Protocol EVPN must be configured in the evpn instance`.
+* As in Task 4, the instance needs a `protocols evpn` stanza, even with nothing under it. Without it the commit fails with `Protocol EVPN must be configured in the evpn instance`.
 * netlab created `unit 0` without a VLAN ID on ge-0/0/6, which a tagged interface doesn't accept, so the port is cleared first.
 * The sites are single-homed, so there is no ESI: the interface belongs to the null ESI `00:00:00:00:00:00:00:00:00:00`.
 
@@ -320,7 +320,6 @@ set routing-instances C8-evpn vlan-id 800
 set routing-instances C8-evpn interface ae0.800
 set routing-instances C8-evpn route-distinguisher 172.16.0.1:800
 set routing-instances C8-evpn vrf-target target:65000:800
-set routing-instances C8-evpn protocols evpn interface ae0.800
 set routing-instances C8-evpn protocols evpn duplicate-mac-detection detection-threshold 3
 set routing-instances C8-evpn protocols evpn duplicate-mac-detection detection-window 60
 set routing-instances C8-evpn protocols evpn duplicate-mac-detection auto-recovery-time 5
@@ -359,7 +358,6 @@ set routing-instances C8-evpn vlan-id 800
 set routing-instances C8-evpn interface ae0.800
 set routing-instances C8-evpn route-distinguisher 172.16.0.8:800
 set routing-instances C8-evpn vrf-target target:65000:800
-set routing-instances C8-evpn protocols evpn interface ae0.800
 set routing-instances C8-evpn protocols evpn duplicate-mac-detection detection-threshold 3
 set routing-instances C8-evpn protocols evpn duplicate-mac-detection detection-window 60
 set routing-instances C8-evpn protocols evpn duplicate-mac-detection auto-recovery-time 5
@@ -384,7 +382,6 @@ set routing-instances C8-evpn vlan-id 800
 set routing-instances C8-evpn interface ae0.801
 set routing-instances C8-evpn route-distinguisher 172.16.0.2:800
 set routing-instances C8-evpn vrf-target target:65000:800
-set routing-instances C8-evpn protocols evpn interface ae0.801
 set routing-instances C8-evpn protocols evpn duplicate-mac-detection detection-threshold 3
 set routing-instances C8-evpn protocols evpn duplicate-mac-detection detection-window 60
 set routing-instances C8-evpn protocols evpn duplicate-mac-detection auto-recovery-time 5
@@ -409,7 +406,6 @@ set routing-instances C8-evpn vlan-id 800
 set routing-instances C8-evpn interface ae0.801
 set routing-instances C8-evpn route-distinguisher 172.16.0.7:800
 set routing-instances C8-evpn vrf-target target:65000:800
-set routing-instances C8-evpn protocols evpn interface ae0.801
 set routing-instances C8-evpn protocols evpn duplicate-mac-detection detection-threshold 3
 set routing-instances C8-evpn protocols evpn duplicate-mac-detection detection-window 60
 set routing-instances C8-evpn protocols evpn duplicate-mac-detection auto-recovery-time 5

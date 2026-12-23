@@ -77,7 +77,7 @@ show evpn database state duplicate
 
 > **Task 4 - C8**
 > - A VLAN-based instance has one VLAN ID. A unit with a different VLAN ID is translated to it, which is how VLAN 800 and VLAN 801 end up in one domain.
-> - The ESI interfaces must also be listed under the instance's `protocols evpn`.
+> - An EVPN instance needs `protocols evpn`, even with nothing to list under it.
 
 > **Task 5 - C9**
 > - The C9 attachment circuits are plain tagged interfaces, not bundles. netlab created `unit 0` without a VLAN ID on ge-0/0/6.
