@@ -240,13 +240,13 @@ VLAN  DomainId  MAC address        Active source                  Timestamp     
 
 | Type | Name                     | C8 | C9 | Used for |
 |------|--------------------------|----|----|----------|
-| 1    | Ethernet auto-discovery  | yes | no | The per-ESI route announces the segment and its mode (all-active), and lets a PE withdraw every MAC of the segment at once (mass withdrawal). The per-EVI route lets remote PEs send to every PE of the segment, even one that didn't advertise the MAC (aliasing) |
+| 1    | Ethernet auto-discovery  | yes | no | The per-ESI route announces the segment and its mode, and lets a PE withdraw every MAC of the segment at once (mass withdrawal). The per-EVI route lets remote PEs send to every PE of the segment, even one that didn't advertise the MAC (aliasing) |
 | 2    | MAC/IP advertisement     | yes | yes | MAC addresses, with the IP address that the PE snoops from the CE's ARP. There is no IRB, but the PE still learns the IP |
 | 3    | Inclusive multicast      | yes | yes | Where to flood BUM traffic for the instance |
 | 4    | Ethernet segment         | yes | no | DF election. |
 | 5    | IP Prefix | no | no | L3 reachability |
  
-C9 has no Type 1 or Type 4 routes because C9 is single-homed site, which has none.
+C9 has no Type 1 or Type 4 routes because C9 is a single-homed site. C8 has Type 1 routes, and it is used to announce the segment, and it's mode (all-active). 
 
 Type 4 routes don't appear in `C8-evpn.evpn.0` as well. Only PEs of the segment import them and they can be found in `bgp.evpn.0`.
 
@@ -284,8 +284,7 @@ After the link comes back, vR8 advertises its routes again and, with the higher 
 ## Task 8: MAC flap suppression
 
 * Each Type 2 route can carry a MAC mobility extended community with a sequence number. When a MAC address shows up behind a different PE or ESI, the PE that learns it advertises it with a higher sequence number, and the others treat it as a move.
-* `duplicate-mac-detection` counts these moves per MAC address. When a MAC moves `detection-threshold` times within `detection-window` seconds, the PE marks it as a duplicate and stops advertising it: `show evpn database mac-address <mac> extensive` shows `State: 0x1 <Duplicate-Detected>` and `MAC advertisement route status: Not created (duplicate MAC suppression)`. A loop or two hosts using the same MAC address then can't keep the control plane churning.
-* `auto-recovery-time` is in **minutes**, while `detection-window` is in seconds: with `auto-recovery-time 5`, the PE shows `Duplicate MAC auto recovery timer: 00:04:42` shortly after detection. Without `auto-recovery-time`, a suppressed MAC stays suppressed until it is cleared by hand.
+* The `duplicate-mac-detection` knob counts these moves per MAC address. When a MAC moves `detection-threshold` times within `detection-window` seconds, the PE marks it as a duplicate and stops advertising it. The `show evpn database mac-address extensive` shows the duplicate-detected state and trigger a duplicate mac suppression.
 * The defaults are 5 moves within 180 seconds, with no auto recovery.
 * A MAC address of an all-active site is advertised by both PEs against the same ESI. Its source is the segment, not either PE, so traffic arriving through vR1 and then vR8 isn't a move. Only a change of segment, or of PE for a single-homed site, counts.
 
