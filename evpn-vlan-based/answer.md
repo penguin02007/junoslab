@@ -201,60 +201,16 @@ show evpn database instance C9-evpn
 
 ## Task 6: EVPN state
 
-**Designated forwarder:** the default election (`mod`) orders the PEs of a segment by address, and the instance VLAN modulo the number of PEs picks the DF: 800 mod 2 = 0, the first PE. So by default vR1 is the DF for site 1 and vR2 for site 2, whatever you configure, as long as the VLAN and the addresses stay the same.
+The default election orders the PEs of a segment by address, and the instance VLAN modulo the number of PEs picks the DF: 800 mod 2 = 0, the first PE. So by default vR1 is the DF for site 1 and vR2 for site 2.
 
-To steer it, both segments switch to preference-based election: each PE sets a value on its ESI, and the PE with the highest value is the DF. Both PEs of a segment must use the same election type: if they disagree, the segment falls back to the default election.
+To change preference-based election, set the PE with the highest value is the DF. `show evpn instance C8-evpn extensive` shows the algorithm, DF and the backup, each with its preference.
 
 ```
-# vR1
+# vR1/vR2
 set interfaces ae0 esi df-election-type preference value 100
-# vR8
-set interfaces ae0 esi df-election-type preference value 200
-# vR2
-set interfaces ae0 esi df-election-type preference value 100
-# vR7
+# vR7/vR8
 set interfaces ae0 esi df-election-type preference value 200
 ```
-
-```
-# vR1
-show evpn instance extensive
-show evpn database
-show route table C8-evpn.evpn.0
-show route table C9-evpn.evpn.0
-show route table bgp.evpn.0
-```
-
-**Check the election:** on either PE of a site, `show evpn instance C8-evpn extensive` shows the algorithm, the DF and the backup, each with its preference:
-
-```
-# vR8 (vR1 shows the same)
-show evpn instance C8-evpn extensive
-...
-    ESI: 00:00:00:00:00:00:00:00:08:01
-      Status: Resolved by IFL ae0.800
-      Local interface: ae0.800, Status: Up/Forwarding
-      Number of remote PEs connected: 1
-        Remote-PE        MAC-label  Aliasing-label  Mode
-        172.16.0.1       300208     300208          all-active
-      DF Election Algorithm: Preference based
-      Designated forwarder: 172.16.0.8, Preference: 200
-      Backup forwarder: 172.16.0.1, Preference: 100
-```
-
-```
-# vR7 (vR2 shows the same)
-show evpn instance C8-evpn extensive | match "ESI:|DF Election|forwarder"
-    ESI: 00:00:00:00:00:00:00:00:08:01
-    ESI: 00:00:00:00:00:00:00:00:08:02
-      DF Election Algorithm: Preference based
-      Designated forwarder: 172.16.0.7, Preference: 200
-      Backup forwarder: 172.16.0.2, Preference: 100
-```
-
-* Both PEs of a segment must agree on the DF. The PEs of the other site list the ESI with no DF: only the segment's own PEs elect one.
-* `DF Election Algorithm: Preference based` confirms that the segment's PEs agreed on the election type. Without `df-election-type` on both PEs, the segment stays on the default election and the DF doesn't move.
-* `show evpn instance C8-evpn designated-forwarder` is the short form: one `Designated forwarder:` line per local segment.
 
 Each PE advertises its election type and preference in the DF Election extended community of its Type 4 route, which is how the two PEs of a segment learn each other's value:
 
@@ -266,25 +222,36 @@ show route table bgp.evpn.0 match-prefix 4:* extensive | match "^4:|DF election"
 4:172.16.0.8:0::0801:172.16.0.8/296 ES (1 entry, 0 announced)
                 Communities: es-import-target:0-0-0-0-0-0 DF election:preference(0x2):200
 ```
+### MAC learning
 
-* The non-DF still forwards known unicast in both directions. It drops BUM frames arriving from the core towards the CE, so the CE gets each flooded frame once.
+vCE8-2's MAC has an active source of `00:00:00:00:00:00:00:00:08:02`. The ESI of site 2. Both vR2 and vR7 advertise it against the segment, so vR1 can send to either. If one PE fails, it withdraws the segment for all MACs at once.
 
-**MAC learning on vR1:** in `C8-evpn`, vCE8-2's MAC has the active source `00:00:00:00:00:00:00:00:08:02`, the ESI of site 2. Both vR2 and vR7 advertise it against the segment, so vR1 can send to either one (aliasing), and if one PE fails it withdraws the segment for all MACs at once (mass withdrawal). In `C9-evpn`, vCE9-2's MAC has the active source `172.16.0.7`: site 2 is single-homed, so the MAC belongs to one PE.
+In `C9-evpn`, vCE9-2's MAC has the active source `172.16.0.7`: site 2 is single-homed, so the MAC belongs to one PE.
 
-**Route types:**
+```
+admin@vr7# run show evpn database 
+Instance: C8-evpn
+VLAN  DomainId  MAC address        Active source                  Timestamp        IP address
+800             2c:6b:f5:92:98:c0  00:00:00:00:00:00:00:00:00:81  Dec 24 01:20:19  192.168.100.1
+800             2c:6b:f5:a2:08:c0  00:00:00:00:00:00:00:00:00:82  Dec 24 00:05:41  192.168.100.2
+```
+
+### Route types
 
 | Type | Name                     | C8 | C9 | Used for |
 |------|--------------------------|----|----|----------|
 | 1    | Ethernet auto-discovery  | yes | no | Per ESI: mass withdrawal and the all-active mode. Per EVI: aliasing |
 | 2    | MAC/IP advertisement     | yes | yes | MAC addresses, with the IP address that the PE snoops from the CE's ARP. There is no IRB, but the PE still learns the IP |
 | 3    | Inclusive multicast      | yes | yes | Where to flood BUM traffic for the instance |
-| 4    | Ethernet segment         | yes | no | DF election. Only the PEs on the same segment import it |
+| 4    | Ethernet segment         | yes | no | DF election. |
 
-C9 has no Type 1 or Type 4 routes, because both of them describe an Ethernet segment, and a single-homed site has none. Type 4 routes don't appear in `C8-evpn.evpn.0` either: only the PEs of the segment import them, so look for them in `bgp.evpn.0`. No PE has Type 5 routes, because nothing routes in this lab.
+C9 has no Type 1 or Type 4 routes because C9 is single-homed site, which has none.
 
-The second field of a Type 2 or Type 3 route is the Ethernet tag, which is the instance VLAN: `2:172.16.0.2:800::800::<mac>` for C8, `::900::` for C9.
+Type 4 routes don't appear in `C8-evpn.evpn.0` as well. Only PEs of the segment import them and they can be found in `bgp.evpn.0`.
 
-**A third VLAN for C8:** in the VLAN-based service, it needs a new EVPN instance with its own route distinguisher and route target on every PE of the customer, and its own set of Type 2 and Type 3 routes. With many VLANs per customer this adds up, which is what the VLAN-aware service (one instance, many VLANs) avoids.
+None of PE has Type 5 routes as nothing routes in this lab.
+
+The second field of a Type 2 or Type 3 route is the Ethernet tag, which is the instance VLAN: `2:172.16.0.2:800::800::<mac>` for C8.
 
 ## Task 7: Link failure
 
