@@ -160,57 +160,6 @@ links:
       name: vR10->vR2
       vlan.trunk: [ vr10_to_vr2 ]
 
-links:
-  # vr1 <-> vr2 PTP link
-  - vr1:
-      ifindex: 0
-      name: vR1->vR2
-      ipv4: 172.20.0.0/31
-    vr2:
-      ifindex: 0
-      name: vR2->vR1
-      ipv4: 172.20.0.1/31
-    type: p2p
-  - vr1:
-      ifindex: 3
-      name: vR1->vR8
-      vlan.trunk: [ vr8_to_vr1 ]
-    vr8:
-      ifindex: 3
-      name: vR8->vR1
-      vlan.trunk: [ vr8_to_vr1 ]
-  - vr2:
-      ifindex: 4
-      name: vR2->vR7
-      vlan.trunk: [ vr2_to_vr7 ]
-    vr7:
-      ifindex: 4
-      name: vR7->vR2
-      vlan.trunk: [ vr2_to_vr7 ]
-  - vr7:
-      ifindex: 2
-      name: vR7->vR8
-      vlan.trunk: [ vr7_to_vr8 ]
-    vr8:
-      ifindex: 2
-      name: vR8->vR7
-      vlan.trunk: [ vr7_to_vr8 ]
-  - vr1:
-      ifindex: 8
-      name: vR1->vR10
-      vlan.trunk: [ vr10_to_vr1 ]
-    vrr:
-      ifindex: 8
-      name: vR10->vR1
-      vlan.trunk: [ vr10_to_vr1 ]
-  - vr2:
-      ifindex: 9
-      name: vR2->vR10
-      vlan.trunk: [ vr10_to_vr2 ]
-    vrr:
-      ifindex: 9
-      name: vR10->vR2
-      vlan.trunk: [ vr10_to_vr2 ]
   # PE-CE attachment circuits: unaddressed. Each C10 CE bundles ge-0/0/5 and ge-0/0/6 into ae0.
   # C10 site 1 (tagged): vce10-1 ge-0/0/5 to vr1, ge-0/0/6 to vr8
   - vr1:
