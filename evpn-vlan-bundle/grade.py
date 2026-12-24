@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""Grade the evpn-vlan-bundle lab.
+
+Run on the netlab host, where the lab containers resolve as clab-ml-<id>-<node>:
+
+    python3 grade.py --id 66            # all tasks
+    python3 grade.py --id 66 --task 3 5 # selected tasks
+    python3 grade.py --id 66 -v         # show the output behind failed checks
+
+The script only runs operational commands (show, ping). It needs sshpass.
+Values the readme leaves open (ESIs, LACP system IDs) are read from the devices and checked for
+consistency, not compared with answer.md.
+Task 7 (failover) and the explanations asked for in Task 6 are not graded.
+"""
+import argparse
+import re
+import subprocess
+import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
+PES = {"vr1": "172.16.0.1", "vr2": "172.16.0.2", "vr7": "172.16.0.7", "vr8": "172.16.0.8"}
+RR = "172.16.0.10"
+SITE = {"vr1": 1, "vr8": 1, "vr2": 2, "vr7": 2}
+SITE_PES = {1: ("vr1", "vr8"), 2: ("vr2", "vr7")}
+SITE_CE = {1: "vce11-1", 2: "vce11-2"}
+NULL_ESI = "00:00:00:00:00:00:00:00:00:00"
+INSTANCE, RD_SUFFIX, TARGET = "C11-evpn", 1100, "target:65000:1100"
+UNTAGGED = {"vce11-1": "10.11.0.1", "vce11-2": "10.11.0.2"}  # site 1 native VLAN, site 2 untagged
+TAGGED = {1101: "10.11.1.1", 1102: "10.11.2.1"}            # site 1 tagged units
+TASKS = [1, 2, 3, 4, 5, 6]  # Task 7 (failover) is not graded
+
+
+class Lab:
+    def __init__(self, lab_id, user, password, verbose):
+        self.lab_id, self.user, self.password, self.verbose = lab_id, user, password, verbose
+        self.cache = {}
+        self.lock = threading.Lock()
+
+    def run(self, node, cmd, cache=True):
+        key = (node, cmd)
+        if cache and key in self.cache:
+            return self.cache[key]
+        ssh = ["sshpass", "-p", self.password, "ssh", "-o", "StrictHostKeyChecking=no",
+               "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=20",
+               f"{self.user}@clab-ml-{self.lab_id}-{node}", cmd]
+        try:
+            out = subprocess.run(ssh, capture_output=True, text=True, timeout=120).stdout
+        except subprocess.TimeoutExpired:
+            out = ""
+        with self.lock:
+            self.cache[key] = out
+        return out
+
+    def prefetch(self, pairs):
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            list(pool.map(lambda p: self.run(*p), pairs))
+
+    def ping(self, node, dest, instance=None, count=3):
+        cmd = f"ping {dest} count {count} rapid" + (f" routing-instance {instance}" if instance else "")
+        for attempt in range(2):  # retry once: on a loaded host the first packet can be lost to ARP
+            out = self.run(node, cmd, cache=False)
+            m = re.search(r"(\d+) packets transmitted, (\d+) packets received", out)
+            ok = bool(m) and m.group(2) != "0" and m.group(1) == m.group(2) and "DUP!" not in out
+            if ok or "DUP!" in out:
+                break
+        return ok, out
+
+
+
+class Grader:
+    def __init__(self, lab):
+        self.lab = lab
+        self.results = {}  # task -> list of (ok, text)
+
+    def check(self, task, ok, text, evidence=""):
+        self.results.setdefault(task, []).append(bool(ok))
+        mark = "PASS" if ok else "FAIL"
+        print(f"  [{mark}] {text}")
+        if not ok and self.lab.verbose and evidence:
+            for line in evidence.strip().splitlines()[:15]:
+                print(f"         | {line}")
+
+
+    def config(self, node, path):
+        return self.lab.run(node, f"show configuration {path} | display set")
+
+    def esi(self, node):
+        m = re.search(r" esi ((?:[0-9a-f]{2}:){9}[0-9a-f]{2})\b", self.config(node, "interfaces ae0"), re.I)
+        return m.group(1).lower() if m else None
+
+    def sysid(self, node):
+        m = re.search(r"lacp system-id (\S+)", self.config(node, "interfaces ae0"))
+        return m.group(1).lower() if m else None
+
+    def ce_mac(self, ce):
+        out = self.lab.run(ce, "show interfaces ae0 | match \"Current address\"")
+        m = re.search(r"Current address: ((?:[0-9a-f]{2}:){5}[0-9a-f]{2})", out, re.I)
+        return m.group(1).lower() if m else None
+
+    # ---- Task 1 ---------------------------------------------------------------------------
+    def task1(self):
+        print("\nTask 1: OSPF and LDP underlay")
+        nodes = list(PES) + ["vrr"]
+        self.lab.prefetch([(n, "show ospf neighbor") for n in nodes]
+                          + [(n, "show route table inet.3 protocol ldp terse") for n in nodes])
+        for node in nodes:
+            out = self.lab.run(node, "show ospf neighbor")
+            states = re.findall(r"^\d+\.\d+\.\d+\.\d+\s+\S+\s+(\S+)", out, re.M)
+            self.check(1, len(states) >= 2 and all(s == "Full" for s in states),
+                       f"{node}: OSPF neighbors {len(states)}, all Full", out)
+            out = self.lab.run(node, "show route table inet.3 protocol ldp terse")
+            want = [lo for n, lo in PES.items() if n != node]
+            missing = [lo for lo in want if f"{lo}/32" not in out]
+            self.check(1, not missing, f"{node}: LDP /32 to {', '.join(want)}"
+                       + (f" (missing {', '.join(missing)})" if missing else ""), out)
+
+    # ---- Task 2 ---------------------------------------------------------------------------
+    def task2(self):
+        print("\nTask 2: BGP EVPN signaling")
+        for node in PES:
+            out = self.lab.run(node, f"show bgp neighbor {RR}")
+            m = re.search(r"NLRI for this session: (.*)", out)
+            nlri = m.group(1).strip() if m else "session down"
+            self.check(2, "evpn" in nlri and "inet-unicast" in nlri, f"{node}: NLRI to vRR = {nlri}", out)
+        for node, lo in PES.items():
+            out = self.lab.run("vrr", f"show bgp neighbor {lo}")
+            m = re.search(r"NLRI for this session: (.*)", out)
+            nlri = m.group(1).strip() if m else "session down"
+            self.check(2, "evpn" in nlri and "inet-unicast" in nlri, f"vrr: NLRI to {node} = {nlri}", out)
+
+    # ---- Task 3 ---------------------------------------------------------------------------
+    def task3(self):
+        print("\nTask 3: all-active multihoming")
+        self.lab.prefetch([(n, "show configuration interfaces ae0 | display set") for n in PES]
+                          + [(n, "show lacp interfaces ae0") for n in list(PES) + list(UNTAGGED)])
+        for node in SITE:
+            cfg = self.config(node, "interfaces ae0")
+            esi = self.esi(node)
+            self.check(3, esi and esi != NULL_ESI, f"{node}: ae0 ESI {esi or 'none'}", cfg)
+            self.check(3, "esi all-active" in cfg, f"{node}: ae0 esi all-active", cfg)
+            self.check(3, self.sysid(node), f"{node}: LACP system-id {self.sysid(node) or 'none'}", cfg)
+            lacp = self.lab.run(node, "show lacp interfaces ae0")
+            self.check(3, re.search(r"ge-0/0/5\s+Current.*Collecting distributing", lacp),
+                       f"{node}: ge-0/0/5 collecting distributing", lacp)
+        for site, (a, b) in SITE_PES.items():
+            self.check(3, self.esi(a) and self.esi(a) == self.esi(b), f"site {site}: {a} and {b} use the same ESI")
+            self.check(3, self.sysid(a) and self.sysid(a) == self.sysid(b),
+                       f"site {site}: {a} and {b} use the same LACP system-id")
+        self.check(3, self.esi("vr1") != self.esi("vr2"), "site 1 and site 2 use different ESIs")
+        for ce in UNTAGGED:
+            lacp = self.lab.run(ce, "show lacp interfaces ae0")
+            up = sorted(set(re.findall(r"(ge-0/0/[56])\s+Current.*Collecting distributing", lacp)))
+            self.check(3, len(up) == 2, f"{ce}: both uplinks in ae0 ({', '.join(up) or 'none'})", lacp)
+
+    # ---- Task 4 ---------------------------------------------------------------------------
+    def task4(self):
+        print(f"\nTask 4: port-based instance {INSTANCE}")
+        self.lab.prefetch([(n, f"show configuration routing-instances {INSTANCE} | display set") for n in PES])
+        for node, lo in PES.items():
+            cfg = self.config(node, f"routing-instances {INSTANCE}")
+            ifl = re.search(rf"{INSTANCE} interface (ae0\.\d+)", cfg)
+            checks = {
+                "instance-type evpn": "instance-type evpn" in cfg,
+                "interface ae0.<unit>": ifl,
+                f"RD {lo}:{RD_SUFFIX}": f"route-distinguisher {lo}:{RD_SUFFIX}" in cfg,
+                TARGET: f"vrf-target {TARGET}" in cfg,
+                "no instance vlan-id": not re.search(rf"{INSTANCE} vlan-id \d+", cfg),
+            }
+            bad = [k for k, v in checks.items() if not v]
+            self.check(4, not bad, f"{node}: {INSTANCE} " + ("ok" if not bad else "missing " + ", ".join(bad)), cfg)
+            ae = self.config(node, "interfaces ae0")
+            self.check(4, "encapsulation ethernet-bridge" in ae and not re.search(r"ae0 unit \d+ vlan-id", ae),
+                       f"{node}: whole port attached (ae0 encapsulation ethernet-bridge, no VLAN units)", ae)
+        rr = self.lab.run("vrr", "show route table bgp.evpn.0 match-prefix 3:*")
+        for node, lo in PES.items():
+            im = re.findall(rf"^3:{re.escape(lo)}:{RD_SUFFIX}::(\d+)::", rr, re.M)
+            self.check(4, im == ["0"], f"vrr: one Type 3 route from {node} with Ethernet tag 0 (tags {im or 'none'})", rr)
+        for ce, addr in UNTAGGED.items():
+            dest = [a for c, a in UNTAGGED.items() if c != ce][0]
+            ok, out = self.lab.ping(ce, dest)
+            self.check(4, ok, f"{ce}: ping {dest} (untagged)", out)
+
+    # ---- Task 5 ---------------------------------------------------------------------------
+    def task5(self):
+        print("\nTask 5: tag transparency")
+        for vlan, addr in TAGGED.items():
+            dest = addr.rsplit(".", 1)[0] + ".2"
+            ok, out = self.lab.ping("vce11-1", dest)
+            m = re.search(r"(\d+) packets received", out)
+            self.check(5, m and m.group(1) == "0", f"vce11-1: ping {dest} in VLAN {vlan} gets no reply", out)
+        rr = self.lab.run("vrr", "show route table bgp.evpn.0 match-prefix 2:*", cache=False)
+        for vlan, addr in TAGGED.items():
+            hits = re.findall(rf"^2:(172\.16\.0\.\d+):{RD_SUFFIX}::0::[0-9a-f:]+::{re.escape(addr)}/304", rr, re.M)
+            site1 = [h for h in hits if h in (PES["vr1"], PES["vr8"])]
+            self.check(5, site1, f"vrr: VLAN {vlan} address {addr} in a Type 2 route with tag 0 from site 1"
+                       + (f" ({', '.join(site1)})" if site1 else ""), rr)
+
+    # ---- Task 6 ---------------------------------------------------------------------------
+    def task6(self):
+        print("\nTask 6: EVPN state (explanations not graded)")
+        for ce, addr in UNTAGGED.items():  # fresh traffic so the MACs are in the EVPN database
+            self.lab.ping(ce, [a for c, a in UNTAGGED.items() if c != ce][0])
+        for site, pes in SITE_PES.items():
+            dfs = {}
+            for node in pes:
+                out = self.lab.run(node, f"show evpn instance {INSTANCE} extensive")
+                esi = self.esi(node) or NULL_ESI
+                m = re.search(rf"ESI: {esi}.*?Designated forwarder: ([\d.]+)", out, re.S)
+                dfs[node] = m.group(1) if m else None
+            agreed = len(set(dfs.values())) == 1 and dfs[pes[0]] in (PES[pes[0]], PES[pes[1]])
+            self.check(6, agreed, f"site {site}: {pes[0]} and {pes[1]} agree on the DF "
+                       f"({', '.join(f'{n} {d}' for n, d in dfs.items())})")
+        for node, site in (("vr1", 2), ("vr2", 1)):
+            db = self.lab.run(node, f"show evpn database instance {INSTANCE}", cache=False)
+            ce = SITE_CE[site]
+            mac, esi = self.ce_mac(ce), self.esi(SITE_PES[site][0]) or NULL_ESI
+            self.check(6, mac and re.search(rf"{mac}\s+{esi}", db), f"{node}: {ce} learned from ESI {esi}", db)
+        routes = self.lab.run("vr1", "show route table bgp.evpn.0")
+        types = sorted(set(re.findall(r"^([1-5]):", routes, re.M)))
+        self.check(6, {"1", "2", "3", "4"} <= set(types), f"vr1: EVPN route types present {', '.join(types)}", routes)
+        out = self.lab.run("vr1", f"show evpn instance {INSTANCE} extensive")
+        m = re.search(r"Number of bridge domains: (\d+)", out)
+        self.check(6, m and m.group(1) == "1", f"vr1: {INSTANCE} has one bridge domain ({m.group(1) if m else 'none'})", out)
+
+    def summary(self):
+        print("\nSummary")
+        total_ok = total = 0
+        for task in sorted(self.results):
+            res = self.results[task]
+            ok = sum(res)
+            total_ok += ok
+            total += len(res)
+            print(f"  Task {task}: {ok}/{len(res)} {'PASS' if ok == len(res) else 'FAIL'}")
+        passed = sum(1 for r in self.results.values() if all(r))
+        print(f"  Checks: {total_ok}/{total}   Tasks passed: {passed}/{len(self.results)}")
+        return total_ok == total
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Grade the evpn-vlan-bundle lab")
+    ap.add_argument("--id", required=True, help="netlab multilab ID (containers are clab-ml-<id>-<node>)")
+    ap.add_argument("--task", type=int, nargs="*", choices=TASKS, help="tasks to grade (default: 1-6)")
+    ap.add_argument("--user", default="admin")
+    ap.add_argument("--password", default="admin@123")
+    ap.add_argument("-v", "--verbose", action="store_true", help="show device output for failed checks")
+    args = ap.parse_args()
+
+    grader = Grader(Lab(args.id, args.user, args.password, args.verbose))
+    for task in args.task or TASKS:
+        getattr(grader, f"task{task}")()
+    sys.exit(0 if grader.summary() else 1)
+
+
+if __name__ == "__main__":
+    main()
