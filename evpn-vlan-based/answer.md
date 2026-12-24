@@ -240,11 +240,12 @@ VLAN  DomainId  MAC address        Active source                  Timestamp     
 
 | Type | Name                     | C8 | C9 | Used for |
 |------|--------------------------|----|----|----------|
-| 1    | Ethernet auto-discovery  | yes | no | Per ESI: mass withdrawal and the all-active mode. Per EVI: aliasing |
+| 1    | Ethernet auto-discovery  | yes | no | The per-ESI route announces the segment and its mode (all-active), and lets a PE withdraw every MAC of the segment at once (mass withdrawal). The per-EVI route lets remote PEs send to every PE of the segment, even one that didn't advertise the MAC (aliasing) |
 | 2    | MAC/IP advertisement     | yes | yes | MAC addresses, with the IP address that the PE snoops from the CE's ARP. There is no IRB, but the PE still learns the IP |
 | 3    | Inclusive multicast      | yes | yes | Where to flood BUM traffic for the instance |
 | 4    | Ethernet segment         | yes | no | DF election. |
-
+| 5    | IP Prefix | no | no | L3 reachability |
+ 
 C9 has no Type 1 or Type 4 routes because C9 is single-homed site, which has none.
 
 Type 4 routes don't appear in `C8-evpn.evpn.0` as well. Only PEs of the segment import them and they can be found in `bgp.evpn.0`.
