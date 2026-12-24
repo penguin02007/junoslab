@@ -11,7 +11,7 @@
 
 > [!NOTE]
 > Validated on 2026-12-19 with netlab 26.09 and vJunos-router 23.4R2-S2.1: every configuration in this key was committed on a live lab, and the outputs below were observed. Labels, MACs and timers will differ in your lab.
-> The Task 6 DF election change, and the Task 7 failure on vR8 that follows from it, were added on 2026-12-23: the configuration passes `commit check` on vJunos-router 23.4, but has not yet been committed on a live lab.
+> The Task 6 DF election was added and validated on a live lab on 2026-12-23. The Task 7 failure on vR8 that follows from it has not been validated yet.
 
 ## Task 1: Verify underlay
 
@@ -225,7 +225,48 @@ show route table C9-evpn.evpn.0
 show route table bgp.evpn.0
 ```
 
-* `show evpn instance C8-evpn extensive` lists vR8 (`172.16.0.8`) as designated forwarder for `::08:01` with vR1 as backup, and vR7 (`172.16.0.7`) for `::08:02` with vR2 as backup.
+**Check the election:** on either PE of a site, `show evpn instance C8-evpn extensive` shows the algorithm, the DF and the backup, each with its preference:
+
+```
+# vR8 (vR1 shows the same)
+show evpn instance C8-evpn extensive
+...
+    ESI: 00:00:00:00:00:00:00:00:08:01
+      Status: Resolved by IFL ae0.800
+      Local interface: ae0.800, Status: Up/Forwarding
+      Number of remote PEs connected: 1
+        Remote-PE        MAC-label  Aliasing-label  Mode
+        172.16.0.1       300208     300208          all-active
+      DF Election Algorithm: Preference based
+      Designated forwarder: 172.16.0.8, Preference: 200
+      Backup forwarder: 172.16.0.1, Preference: 100
+```
+
+```
+# vR7 (vR2 shows the same)
+show evpn instance C8-evpn extensive | match "ESI:|DF Election|forwarder"
+    ESI: 00:00:00:00:00:00:00:00:08:01
+    ESI: 00:00:00:00:00:00:00:00:08:02
+      DF Election Algorithm: Preference based
+      Designated forwarder: 172.16.0.7, Preference: 200
+      Backup forwarder: 172.16.0.2, Preference: 100
+```
+
+* Both PEs of a segment must agree on the DF. The PEs of the other site list the ESI with no DF: only the segment's own PEs elect one.
+* `DF Election Algorithm: Preference based` confirms that the segment's PEs agreed on the election type. Without `df-election-type` on both PEs, the segment stays on the default election and the DF doesn't move.
+* `show evpn instance C8-evpn designated-forwarder` is the short form: one `Designated forwarder:` line per local segment.
+
+Each PE advertises its election type and preference in the DF Election extended community of its Type 4 route, which is how the two PEs of a segment learn each other's value:
+
+```
+# vR1
+show route table bgp.evpn.0 match-prefix 4:* extensive | match "^4:|DF election"
+4:172.16.0.1:0::0801:172.16.0.1/296 ES (1 entry, 1 announced)
+     Communities: es-import-target:0-0-0-0-0-0 DF election:preference(0x2):100
+4:172.16.0.8:0::0801:172.16.0.8/296 ES (1 entry, 0 announced)
+                Communities: es-import-target:0-0-0-0-0-0 DF election:preference(0x2):200
+```
+
 * The non-DF still forwards known unicast in both directions. It drops BUM frames arriving from the core towards the CE, so the CE gets each flooded frame once.
 
 **MAC learning on vR1:** in `C8-evpn`, vCE8-2's MAC has the active source `00:00:00:00:00:00:00:00:08:02`, the ESI of site 2. Both vR2 and vR7 advertise it against the segment, so vR1 can send to either one (aliasing), and if one PE fails it withdraws the segment for all MACs at once (mass withdrawal). In `C9-evpn`, vCE9-2's MAC has the active source `172.16.0.7`: site 2 is single-homed, so the MAC belongs to one PE.

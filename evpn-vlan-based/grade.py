@@ -163,9 +163,14 @@ class Grader:
                            f"{node}: ae0 ESI uses preference DF election", cfg)
                 out = self.lab.run(node, "show evpn instance C8-evpn extensive")
                 esi = self.esi(node) or NULL_ESI
-                m = re.search(rf"ESI: {esi}.*?Designated forwarder: (\S+)", out, re.S)
+                m = re.search(rf"ESI: {esi}.*?Designated forwarder: ([\d.]+)", out, re.S)  # ", Preference: N" may follow
                 df = m.group(1) if m else "none"
                 self.check(6, df == want, f"{node}: C8 site {site} DF is {df} (expected {want})", out)
+        # Fresh traffic so the MACs are in the EVPN database even when Task 6 runs on its own.
+        for ces in (C8, C9):
+            for ce in ces:
+                for dest in [a for c, a in ces.items() if c != ce]:
+                    self.lab.ping(ce, dest)
         db = self.lab.run("vr1", "show evpn database instance C8-evpn")
         for site, ce in SITE_CE.items():
             mac, esi = self.ce_mac(ce), self.esi(SITE_PES[site][0]) or NULL_ESI
