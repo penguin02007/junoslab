@@ -1,0 +1,28 @@
+{# Customer CEs. Set format. Both CEs bundle ge-0/0/5 and ge-0/0/6 into ae0 with LACP. A LAG member can't
+   have logical units or an MTU of its own, so the deletes free the ports netlab configured.
+   - vce11-1 (site 1, tagged): VLAN 1101 and VLAN 1102 on tagged units, plus untagged frames on unit 0
+     through the native VLAN.
+   - vce11-2 (site 2, untagged): one untagged unit. #}
+set chassis aggregated-devices ethernet device-count 1
+{% for port in [ 'ge-0/0/5', 'ge-0/0/6' ] %}
+delete interfaces {{ port }} unit 0
+delete interfaces {{ port }} mtu
+set interfaces {{ port }} gigether-options 802.3ad ae0
+{% endfor %}
+set interfaces ae0 aggregated-ether-options lacp active
+{% if inventory_hostname == 'vce11-1' %}
+set interfaces ae0 description "C11 site 1, tagged"
+set interfaces ae0 flexible-vlan-tagging
+set interfaces ae0 native-vlan-id 1100
+set interfaces ae0 unit 0 description "untagged (native VLAN)"
+set interfaces ae0 unit 0 vlan-id 1100
+set interfaces ae0 unit 0 family inet address 10.11.0.1/24
+{%   for vlan in [ 1101, 1102 ] %}
+set interfaces ae0 unit {{ vlan }} description "VLAN {{ vlan }}"
+set interfaces ae0 unit {{ vlan }} vlan-id {{ vlan }}
+set interfaces ae0 unit {{ vlan }} family inet address 10.11.{{ vlan - 1100 }}.1/24
+{%   endfor %}
+{% else %}
+set interfaces ae0 description "C11 site 2, untagged"
+set interfaces ae0 unit 0 family inet address 10.11.0.2/24
+{% endif %}
