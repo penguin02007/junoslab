@@ -229,11 +229,12 @@ class Grader:
             tags = sorted({t for _, t in hits})
             self.check(5, tags == [str(vlan)], f"vrr: untagged {ce} advertised with Ethernet tag {', '.join(tags) or 'none'}"
                        f" (expected {vlan})", rr)
-        for vlan, own, other in ((1001, "vce10-2a", "vce10-2b"), (1002, "vce10-2b", "vce10-2a")):
-            table = self.lab.run("vr1", f"show bridge mac-table instance {INSTANCE} vlan-id {vlan}", cache=False)
-            mo, mx = self.ce_mac(own), self.ce_mac(other)
-            self.check(5, mo and mo in table and mx not in table,
-                       f"vr1: VLAN {vlan} MAC table holds {own} and not {other}", table)
+        db = self.lab.run("vr1", f"show evpn database instance {INSTANCE}", cache=False)
+        for ce, vlan in (("vce10-2a", 1001), ("vce10-2b", 1002)):
+            mac = self.ce_mac(ce)
+            seen = sorted(set(re.findall(rf"^(\d+)\s+{mac}\s", db, re.M))) if mac else []
+            self.check(5, seen == [str(vlan)], f"vr1: {ce} in the EVPN database for VLAN {', '.join(seen) or 'none'}"
+                       f" only (expected {vlan})", db)
 
     # ---- Task 6 ---------------------------------------------------------------------------
     def task6(self):
