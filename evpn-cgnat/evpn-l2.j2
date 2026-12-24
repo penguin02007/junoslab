@@ -1,0 +1,41 @@
+{# Preconfigured EVPN Layer 2 service for C7, so the tasks start at Type 5. Set format.
+   - vrr and the PEs: family evpn signaling on each iBGP neighbor (netlab sets the families per neighbor).
+   - PEs: all-active ESI-LAG ae0 towards the C7 CE. netlab created unit 0 and an MTU on ge-0/0/5,
+     which a LAG member can't have, so the port is cleared first.
+   - PEs: VLAN-based instance C7-evpn, VLAN 900. Site 2's unit 901 is translated to it.
+   - PEs: anycast gateway irb.700, 10.7.0.254/24 with the same MAC on every PE. #}
+{% set pes = {
+  'vr1': { 'lo': '172.16.0.1', 'site': 1, 'unit': 900 },
+  'vr8': { 'lo': '172.16.0.8', 'site': 1, 'unit': 900 },
+  'vr2': { 'lo': '172.16.0.2', 'site': 2, 'unit': 901 },
+  'vr7': { 'lo': '172.16.0.7', 'site': 2, 'unit': 901 },
+} %}
+{% if inventory_hostname == 'vrr' %}
+{%   for lo in [ '172.16.0.1', '172.16.0.2', '172.16.0.7', '172.16.0.8' ] %}
+set protocols bgp group ibgp-peers-ipv4 neighbor {{ lo }} family evpn signaling
+{%   endfor %}
+{% else %}
+{%   set pe = pes[inventory_hostname] %}
+set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.10 family evpn signaling
+set chassis aggregated-devices ethernet device-count 1
+delete interfaces ge-0/0/5
+set interfaces ge-0/0/5 gigether-options 802.3ad ae0
+set interfaces ae0 description "C7 site {{ pe.site }}"
+set interfaces ae0 flexible-vlan-tagging
+set interfaces ae0 encapsulation flexible-ethernet-services
+set interfaces ae0 esi 00:00:00:00:00:00:00:00:07:0{{ pe.site }}
+set interfaces ae0 esi all-active
+set interfaces ae0 aggregated-ether-options lacp active
+set interfaces ae0 aggregated-ether-options lacp system-id 00:00:00:00:07:0{{ pe.site }}
+set interfaces ae0 unit {{ pe.unit }} encapsulation vlan-bridge
+set interfaces ae0 unit {{ pe.unit }} vlan-id {{ pe.unit }}
+set interfaces irb unit 700 family inet address 10.7.0.254/24
+set interfaces irb unit 700 mac 00:00:5e:00:07:00
+set routing-instances C7-evpn instance-type evpn
+set routing-instances C7-evpn vlan-id 900
+set routing-instances C7-evpn interface ae0.{{ pe.unit }}
+set routing-instances C7-evpn routing-interface irb.700
+set routing-instances C7-evpn route-distinguisher {{ pe.lo }}:700
+set routing-instances C7-evpn vrf-target target:65000:700
+set routing-instances C7-evpn protocols evpn interface ae0.{{ pe.unit }}
+{% endif %}

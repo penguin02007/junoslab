@@ -1,11 +1,12 @@
 ---
-# EVPN (MPLS) with all-active ESI-LAG sites, EVPN Type 5 and Internet access through a CGNAT.
+# EVPN Type 5 routes and Internet access through a CGNAT, on top of a preconfigured EVPN Layer 2 service.
 # Core from ldp-vpls-multihoming/topology.yml: IS-IS + LDP + iBGP (vrr = RR). PEs: vr1, vr2, vr7, vr8.
 # Customer C7: site 1 (vce7-1) is dual-homed to vr1 and vr8, site 2 (vce7-2) to vr2 and vr7.
 # The CEs are preconfigured (ce-lag.j2): an LACP bundle ae0 over both uplinks, one tagged VLAN unit.
 # cgnat (vSRX) hangs off vr7 and leads to inet, which owns 192.0.2.1.
-# cgnat is preconfigured (cgnat.j2): zones, static routes and source NAT to 203.0.113.12.
-# PE attachment circuits, EVPN, the VRF and vr7's link to cgnat are left for the tasks.
+# Preconfigured (evpn-l2.j2): EVPN signaling, the ESI-LAG sites, the VLAN-based instance C7-evpn and
+# the anycast gateway irb.700. cgnat is preconfigured too (cgnat.j2): zones, static routes and
+# source NAT to 203.0.113.12. The VRF C7-l3 and vr7's link to cgnat are left for the tasks.
 provider: clab
 defaults.device: vjunos-router
 bgp.as: 65000
@@ -16,6 +17,7 @@ nodes:
     id: 10
     mgmt.ifname: fxp0
     module: [ vlan, isis, mpls, bgp ]
+    config: [ evpn-l2 ]
     bgp.rr: true
     vlans:
       vr10_to_vr1:
@@ -28,6 +30,7 @@ nodes:
     id: 1
     mgmt.ifname: fxp0
     module: [ vlan, isis, mpls, bgp ]
+    config: [ evpn-l2 ]
     vlans:
       vr10_to_vr1:
         ipv4: 172.20.0.64/31
@@ -39,6 +42,7 @@ nodes:
     id: 2
     mgmt.ifname: fxp0
     module: [ vlan, isis, mpls, bgp ]
+    config: [ evpn-l2 ]
     vlans:
       vr10_to_vr2:
         ipv4: 172.20.0.66/31
@@ -50,6 +54,7 @@ nodes:
     id: 7
     mgmt.ifname: fxp0
     module: [ vlan, isis, mpls, bgp ]
+    config: [ evpn-l2 ]
     vlans:
       vr2_to_vr7:
         ipv4: 172.20.0.5/31
@@ -61,6 +66,7 @@ nodes:
     id: 8
     mgmt.ifname: fxp0
     module: [ vlan, isis, mpls, bgp ]
+    config: [ evpn-l2 ]
     vlans:
       vr8_to_vr1:
         ipv4: 172.20.0.17/31
