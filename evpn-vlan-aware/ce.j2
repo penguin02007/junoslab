@@ -1,0 +1,36 @@
+{# Customer CEs. Set format.
+   - C10 CEs bundle ge-0/0/5 and ge-0/0/6 into ae0 with LACP. A LAG member can't have logical units or an
+     MTU of its own, so the deletes free the ports netlab configured.
+     - vce10-1 (site 1, tagged): VLAN 1001 and VLAN 1002 on tagged units.
+     - vce10-2a and vce10-2b (site 2, untagged): one untagged unit each, in VLAN 1001 and VLAN 1002.
+   - C12 CEs (optional VXLAN task): untagged ge-0/0/5, single-homed. #}
+{% set c10 = {
+  'vce10-1':  { 'vlans': [ 1001, 1002 ], 'host': 1, 'desc': 'C10 site 1, tagged' },
+  'vce10-2a': { 'vlan': 1001, 'host': 2, 'desc': 'C10 site 2, untagged, VLAN 1001' },
+  'vce10-2b': { 'vlan': 1002, 'host': 2, 'desc': 'C10 site 2, untagged, VLAN 1002' },
+} %}
+{% set c12 = { 'vce12-1': 1, 'vce12-2': 2 } %}
+{% if inventory_hostname in c10 %}
+{%   set ce = c10[inventory_hostname] %}
+set chassis aggregated-devices ethernet device-count 1
+{%   for port in [ 'ge-0/0/5', 'ge-0/0/6' ] %}
+delete interfaces {{ port }} unit 0
+delete interfaces {{ port }} mtu
+set interfaces {{ port }} gigether-options 802.3ad ae0
+{%   endfor %}
+set interfaces ae0 description "{{ ce.desc }}"
+set interfaces ae0 aggregated-ether-options lacp active
+{%   if ce.vlans is defined %}
+set interfaces ae0 vlan-tagging
+{%     for vlan in ce.vlans %}
+set interfaces ae0 unit {{ vlan }} description "VLAN {{ vlan }}"
+set interfaces ae0 unit {{ vlan }} vlan-id {{ vlan }}
+set interfaces ae0 unit {{ vlan }} family inet address 10.10.{{ vlan - 1000 }}.{{ ce.host }}/24
+{%     endfor %}
+{%   else %}
+set interfaces ae0 unit 0 family inet address 10.10.{{ ce.vlan - 1000 }}.{{ ce.host }}/24
+{%   endif %}
+{% else %}
+set interfaces ge-0/0/5 description "C12, untagged"
+set interfaces ge-0/0/5 unit 0 family inet address 10.12.0.{{ c12[inventory_hostname] }}/24
+{% endif %}
