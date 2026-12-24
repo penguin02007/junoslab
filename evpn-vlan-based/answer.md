@@ -11,6 +11,7 @@
 
 > [!NOTE]
 > Validated on 2026-12-19 with netlab 26.09 and vJunos-router 23.4R2-S2.1: every configuration in this key was committed on a live lab, and the outputs below were observed. Labels, MACs and timers will differ in your lab.
+> The Task 6 DF election change, and the Task 7 failure on vR8 that follows from it, were added on 2026-12-23: the configuration passes `commit check` on vJunos-router 23.4, but has not yet been committed on a live lab.
 
 ## Task 1: Verify underlay
 
@@ -200,6 +201,21 @@ show evpn database instance C9-evpn
 
 ## Task 6: EVPN state
 
+**Designated forwarder:** the default election (`mod`) orders the PEs of a segment by address, and the instance VLAN modulo the number of PEs picks the DF: 800 mod 2 = 0, the first PE. So by default vR1 is the DF for site 1 and vR2 for site 2, whatever you configure, as long as the VLAN and the addresses stay the same.
+
+To steer it, both segments switch to preference-based election: each PE sets a value on its ESI, and the PE with the highest value is the DF. Both PEs of a segment must use the same election type: if they disagree, the segment falls back to the default election.
+
+```
+# vR1
+set interfaces ae0 esi df-election-type preference value 100
+# vR8
+set interfaces ae0 esi df-election-type preference value 200
+# vR2
+set interfaces ae0 esi df-election-type preference value 100
+# vR7
+set interfaces ae0 esi df-election-type preference value 200
+```
+
 ```
 # vR1
 show evpn instance extensive
@@ -209,7 +225,8 @@ show route table C9-evpn.evpn.0
 show route table bgp.evpn.0
 ```
 
-**ESI and designated forwarder:** with the default election, the PEs of a segment are ordered by address, and the instance VLAN modulo the number of PEs picks the DF (800 mod 2 = 0, the first PE): vR1 for site 1 with vR8 as backup forwarder, and vR2 for site 2 with vR7 as backup. The non-DF still forwards known unicast in both directions. It drops BUM frames arriving from the core towards the CE, so the CE gets each flooded frame once.
+* `show evpn instance C8-evpn extensive` lists vR8 (`172.16.0.8`) as designated forwarder for `::08:01` with vR1 as backup, and vR7 (`172.16.0.7`) for `::08:02` with vR2 as backup.
+* The non-DF still forwards known unicast in both directions. It drops BUM frames arriving from the core towards the CE, so the CE gets each flooded frame once.
 
 **MAC learning on vR1:** in `C8-evpn`, vCE8-2's MAC has the active source `00:00:00:00:00:00:00:00:08:02`, the ESI of site 2. Both vR2 and vR7 advertise it against the segment, so vR1 can send to either one (aliasing), and if one PE fails it withdraws the segment for all MACs at once (mass withdrawal). In `C9-evpn`, vCE9-2's MAC has the active source `172.16.0.7`: site 2 is single-homed, so the MAC belongs to one PE.
 
@@ -231,29 +248,29 @@ The second field of a Type 2 or Type 3 route is the Ethernet tag, which is the i
 ## Task 7: Link failure
 
 ```
-# vR1
+# vR8
 set interfaces ge-0/0/5 disable
 commit
 ```
 
 ```
-# vR8, vR2
+# vR1, vR2
 show evpn instance C8-evpn extensive
 show route table bgp.evpn.0
 ```
 
-* vCE8-1 keeps reaching vCE8-2 through vR8. LACP on vCE8-1 removes ge-0/0/5 from the bundle.
-* vR8 becomes the designated forwarder for site 1, because it is the only PE left on the segment.
-* vR1 has no attachment circuit left in `C8-evpn`, so it withdraws every C8 route it originated: the Type 1 per-ESI and per-EVI routes and the Type 4 route for segment `::08:01`, its Type 2 routes and its Type 3 route. On vR2, `show route table bgp.evpn.0 | match "^[1-4]:172.16.0.1:"` returns nothing.
-* The withdrawal of the Type 1 per-ESI route removes vR1 from the segment's next hops for every MAC of the segment at once, without waiting for each Type 2 route (mass withdrawal). vR2 keeps vCE8-1's MAC against ESI `::08:01`, now reached through vR8 only.
+* vCE8-1 keeps reaching vCE8-2 through vR1. LACP on vCE8-1 removes ge-0/0/6 from the bundle.
+* vR1 becomes the designated forwarder for site 1, because it is the only PE left on the segment, despite its lower preference.
+* vR8 has no attachment circuit left in `C8-evpn`, so it withdraws every C8 route it originated: the Type 1 per-ESI and per-EVI routes and the Type 4 route for segment `::08:01`, its Type 2 routes and its Type 3 route. On vR2, `show route table bgp.evpn.0 | match "^[1-4]:172.16.0.8:"` returns nothing.
+* The withdrawal of the Type 1 per-ESI route removes vR8 from the segment's next hops for every MAC of the segment at once, without waiting for each Type 2 route (mass withdrawal). vR2 keeps vCE8-1's MAC against ESI `::08:01`, now reached through vR1 only.
 
 ```
-# vR1
+# vR8
 delete interfaces ge-0/0/5 disable
 commit
 ```
 
-About a minute after the link comes back, vR1 advertises its routes again and is the DF for site 1, with vR8 as backup.
+After the link comes back, vR8 advertises its routes again and, with the higher preference, takes the DF role for site 1 back from vR1.
 
 ## Task 8: MAC flap suppression
 
@@ -310,6 +327,7 @@ set interfaces ae0 flexible-vlan-tagging
 set interfaces ae0 encapsulation flexible-ethernet-services
 set interfaces ae0 esi 00:00:00:00:00:00:00:00:08:01
 set interfaces ae0 esi all-active
+set interfaces ae0 esi df-election-type preference value 100
 set interfaces ae0 aggregated-ether-options lacp active
 set interfaces ae0 aggregated-ether-options lacp system-id 00:00:00:00:08:01
 set interfaces ae0 unit 800 encapsulation vlan-bridge
@@ -348,6 +366,7 @@ set interfaces ae0 flexible-vlan-tagging
 set interfaces ae0 encapsulation flexible-ethernet-services
 set interfaces ae0 esi 00:00:00:00:00:00:00:00:08:01
 set interfaces ae0 esi all-active
+set interfaces ae0 esi df-election-type preference value 200
 set interfaces ae0 aggregated-ether-options lacp active
 set interfaces ae0 aggregated-ether-options lacp system-id 00:00:00:00:08:01
 set interfaces ae0 unit 800 encapsulation vlan-bridge
@@ -372,6 +391,7 @@ set interfaces ae0 flexible-vlan-tagging
 set interfaces ae0 encapsulation flexible-ethernet-services
 set interfaces ae0 esi 00:00:00:00:00:00:00:00:08:02
 set interfaces ae0 esi all-active
+set interfaces ae0 esi df-election-type preference value 100
 set interfaces ae0 aggregated-ether-options lacp active
 set interfaces ae0 aggregated-ether-options lacp system-id 00:00:00:00:08:02
 set interfaces ae0 unit 801 encapsulation vlan-bridge
@@ -396,6 +416,7 @@ set interfaces ae0 flexible-vlan-tagging
 set interfaces ae0 encapsulation flexible-ethernet-services
 set interfaces ae0 esi 00:00:00:00:00:00:00:00:08:02
 set interfaces ae0 esi all-active
+set interfaces ae0 esi df-election-type preference value 200
 set interfaces ae0 aggregated-ether-options lacp active
 set interfaces ae0 aggregated-ether-options lacp system-id 00:00:00:00:08:02
 set interfaces ae0 unit 801 encapsulation vlan-bridge

@@ -38,15 +38,15 @@ C8 and C9 use the same addresses. Each customer must only reach its own other si
 5. Configure an EVPN instance `C9-evpn` on vR1 and vR7 for C9. vCE9-1 and vCE9-2 must be able to ping each other, and must not see C8.
    - Use route target `target:65000:900`, and route distinguisher `<loopback>:900`.
 
-6. Look at the EVPN state:
-   - Which ESI does each C8 site use, and which PE is the designated forwarder for it? What does the other PE of the site do with broadcast traffic?
+6. Make vR8 the designated forwarder for C8 site 1, and vR7 for site 2, without changing the ESIs or the instance VLAN. Then look at the EVPN state:
+   - Which ESI does each C8 site use, which PE was the designated forwarder before your change, and why? What does the other PE of the site do with broadcast traffic?
    - On vR1, where are the MAC addresses of vCE8-2 and vCE9-2 learned from? Why is one learned from an ESI and the other from a PE?
    - Which EVPN route types does vR1 receive for each instance, and what is each one for? Which route type does C9 not use, and why?
    - What would it take to add a third VLAN for C8 in this service model?
 
-7. Test a link failure. On vR1, disable ge-0/0/5 towards vCE8-1 and commit.
+7. Test a link failure. On vR8, disable ge-0/0/5 towards vCE8-1 and commit.
    - Does vCE8-1 still reach vCE8-2? Which PE is now the designated forwarder for C8 site 1?
-   - Which routes does vR1 withdraw, and how do the remote PEs react?
+   - Which routes does vR8 withdraw, and how do the remote PEs react?
    - Re-enable the link and check that the site returns to its previous state.
 
 8. Protect both instances against MAC address flapping. On every PE, a MAC address that moves between sites 3 times within 60 seconds must be suppressed, and released automatically after 5 minutes.
@@ -86,6 +86,8 @@ show evpn database state duplicate
 
 > **Task 6 - EVPN state**
 > - `show evpn instance extensive` lists every ESI with its designated forwarder.
+> - The default election only depends on the instance VLAN and the PE addresses, so it can't be steered. Another election type lets each PE of a segment state a preference: check which value wins.
+> - Both PEs of a segment must use the same election type.
 > - A MAC learned on a multihomed site is advertised by both PEs of the site. Remote PEs can use both.
 
 > **Task 7 - failure**

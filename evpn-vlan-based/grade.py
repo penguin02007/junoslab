@@ -14,7 +14,6 @@ Task 7 (failover) and the explanations asked for in Task 6 are not graded. Task 
 duplicate MAC detection settings and that no MAC is currently suppressed; it doesn't trigger a flap.
 """
 import argparse
-import ipaddress
 import re
 import subprocess
 import sys
@@ -27,6 +26,7 @@ RR = "172.16.0.10"
 SITE = {"vr1": 1, "vr8": 1, "vr2": 2, "vr7": 2}
 SITE_PES = {1: ("vr1", "vr8"), 2: ("vr2", "vr7")}
 SITE_CE = {1: "vce8-1", 2: "vce8-2"}
+DF = {1: "vr8", 2: "vr7"}  # Task 6: required designated forwarder per C8 site
 NULL_ESI = "00:00:00:00:00:00:00:00:00:00"
 CES = {"vce8-1": "192.168.100.1", "vce8-2": "192.168.100.2"}  # C8, used by the Task 3 LACP checks
 C8 = {"vce8-1": "192.168.100.1", "vce8-2": "192.168.100.2"}
@@ -154,14 +154,15 @@ class Grader:
     # ---- Task 6 ---------------------------------------------------------------------------
     def task6(self):
         print("\nTask 6: EVPN state (explanations not graded)")
-        # Default (MOD based) DF election: order the segment's PEs by address, DF = list[VLAN mod 2].
+        # Preference-based DF election on both segments: vR8 for site 1, vR7 for site 2.
         for site, pes in SITE_PES.items():
-            ordered = sorted((PES[n] for n in pes), key=ipaddress.ip_address)
+            want = PES[DF[site]]
             for node in pes:
+                cfg = self.config(node, "interfaces ae0")
+                self.check(6, "esi df-election-type preference" in cfg,
+                           f"{node}: ae0 ESI uses preference DF election", cfg)
                 out = self.lab.run(node, "show evpn instance C8-evpn extensive")
                 esi = self.esi(node) or NULL_ESI
-                vlan = re.search(r"VLAN ID: (\d+)", out)
-                want = ordered[int(vlan.group(1)) % len(ordered)] if vlan else "?"
                 m = re.search(rf"ESI: {esi}.*?Designated forwarder: (\S+)", out, re.S)
                 df = m.group(1) if m else "none"
                 self.check(6, df == want, f"{node}: C8 site {site} DF is {df} (expected {want})", out)
