@@ -2,15 +2,15 @@
 
 | PE  | Loopback   | Site            | ESI                           | LACP system ID    | RD              |
 |-----|------------|-----------------|-------------------------------|-------------------|-----------------|
-| vR1 | 172.16.0.1 | S1 (tagged)     | 00:00:00:00:00:00:00:00:11:01 | 00:00:00:00:11:01 | 172.16.0.1:1100 |
-| vR8 | 172.16.0.8 | S1 (tagged)     | 00:00:00:00:00:00:00:00:11:01 | 00:00:00:00:11:01 | 172.16.0.8:1100 |
-| vR2 | 172.16.0.2 | S2 (untagged)   | 00:00:00:00:00:00:00:00:11:02 | 00:00:00:00:11:02 | 172.16.0.2:1100 |
-| vR7 | 172.16.0.7 | S2 (untagged)   | 00:00:00:00:00:00:00:00:11:02 | 00:00:00:00:11:02 | 172.16.0.7:1100 |
+| vR1 | 172.16.0.1 | S1              | 00:00:00:00:00:00:00:00:11:01 | 00:00:00:00:11:01 | 172.16.0.1:1100 |
+| vR8 | 172.16.0.8 | S1              | 00:00:00:00:00:00:00:00:11:01 | 00:00:00:00:11:01 | 172.16.0.8:1100 |
+| vR2 | 172.16.0.2 | S2              | 00:00:00:00:00:00:00:00:11:02 | 00:00:00:00:11:02 | 172.16.0.2:1100 |
+| vR7 | 172.16.0.7 | S2              | 00:00:00:00:00:00:00:00:11:02 | 00:00:00:00:11:02 | 172.16.0.7:1100 |
 
 `C11-evpn` uses `target:65000:1100`. The ESI and LACP system ID values are examples: any value works if both PEs of a site use the same one and the two sites differ.
 
 > [!NOTE]
-> Validated on 2026-12-24 with netlab 26.09 and vJunos-router 23.4R2-S2.1: every configuration in this key was committed on a live lab, `grade.py` passed all checks, and the outputs below were observed. Labels, MACs and timers will differ in your lab.
+> Validated on 2026-12-24 with netlab 26.09 and vJunos-router 23.4R2-S2.1: every configuration in this key was committed on a live lab, `grade.py` passed all checks, and the outputs below were observed. The tagged pings in Task 5 were added and validated on 2026-12-27. Labels, MACs and timers will differ in your lab.
 
 ## Task 1: Verify underlay
 
@@ -44,9 +44,9 @@ set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.8 family evpn signalin
 
 ## Task 3: All-active multihoming
 
-Both PEs of a site present the same LACP system ID, so the CE forms one bundle across them, and the same ESI, so EVPN treats the two links as one segment. `esi all-active` lets both forward unicast.
+Both PEs of a site present the same LACP system ID, so CE forms one bundle across them, and the same ESI, so EVPN treats the two links as one segment with `esi all-active`.
 
-A port-based service attaches the whole physical interface, so `ae0` gets `encapsulation ethernet-bridge` and one logical unit, `unit 0` with `family bridge`, instead of a unit per VLAN. netlab created `unit 0` and an `mtu` on ge-0/0/5, which a LAG member can't have, so the port is cleared first.
+A port-based service attaches the whole physical interface, so `ae0` gets `encapsulation ethernet-bridge` and one logical unit, `unit 0` with `family bridge`, instead of a unit per VLAN.
 
 ```
 # vR1, vR8 - site 1
@@ -83,9 +83,9 @@ show lacp interfaces ae0
 
 ## Task 4: Port-based instance `C11-evpn`
 
-* `instance-type evpn` without a `vlan-id` is a VLAN bundle: the instance has one bridge domain and doesn't look at the VLAN tag. With the whole port attached, it is the port-based form, and every frame on the port, tagged or untagged, belongs to the same domain.
-* `show evpn instance C11-evpn extensive` shows `Service interface type: VLAN-bundle service interface`, and one bridge domain with VLAN `None`.
-* `protocols evpn interface` lists the ESI interface.
+An evpn instance without a vlan-id has a single bridge domain and doesn't look at the VLAN tag. It is also known as the port-based form and every frame on the port tagged or untagged, belongs to the same domain.
+
+To verify, run `show evpn instance extensive` and check for Service interface type and it should be listing `VLAN-bundle service interface`.
 
 ```
 # vR1 - 172.16.0.1
@@ -103,23 +103,38 @@ The other PEs use the same lines, with their own loopback in the route distingui
 ping 10.11.0.2 count 3
 ```
 
-The ping between the untagged addresses succeeds. vCE11-1's native VLAN sends untagged frames, and vCE11-2 sends untagged frames, so both ends see the same frames.
+The ping between the untagged addresses succeeds. Both CEs send their native VLAN untagged, so both ends see the same frames.
 
 ## Task 5: Tag transparency
 
+The ping succeeds with no VLAN configuration on any PE.
+
+The PE never looks at the tag: the frame leaves vCE11-1 tagged with VLAN 1101, crosses the core unchanged, and reaches vCE11-2 still tagged, where `ae0.1101` accepts it. The tag only has to match between the two CEs.
+
 ```
 # vCE11-1
-ping 10.11.1.2 count 3
+ping 10.11.1.2 count 3 source 10.11.2.1
 ```
 
 ```
-# vRR
-show route table bgp.evpn.0 match-prefix 2:*
+# vR1
+show evpn database instance C11-evpn
 ```
 
-* The ping fails. The PEs don't drop it: the ARP request leaves vCE11-1 tagged with VLAN 1101, crosses the core in `C11-evpn` unchanged, and reaches vCE11-2 still tagged. vCE11-2 has no unit for VLAN 1101, so it discards the frame, and nobody answers.
-* vRR has Type 2 routes from site 1 such as `2:172.16.0.1:1100::0::<vCE11-1 MAC>::10.11.1.1/304` and `::10.11.2.1/304`. vR1 snooped these addresses from the tagged ARP requests and advertised them in the one bridge domain, with Ethernet tag 0. That shows the tagged frames went into the same service as the untagged ones.
-* The service carries frames as they are: it has no VLAN ID of its own, so it has nothing to translate VLAN 1101 into. To take part in VLAN 1101, a site has to send and receive VLAN 1101 tagged. To join it untagged, the site needs a service that maps a VLAN to its port, such as a VLAN-based or VLAN-aware instance.
+*  vRR has Type 2 routes for all six addresses, all with Ethernet tag 0. Site 1's come from vR1 or vR8, site 2's from vR2 or vR7. A Type 2 route only lives as long as the MAC is in the PE's table: after about five minutes without traffic (the default MAC aging time is 300 seconds) the PE ages the MAC out and withdraws its routes, so ping again before you look:
+
+  ```
+  2:172.16.0.1:1100::0::<vCE11-1 MAC>::10.11.0.1/304 MAC/IP
+  2:172.16.0.1:1100::0::<vCE11-1 MAC>::10.11.1.1/304 MAC/IP
+  2:172.16.0.1:1100::0::<vCE11-1 MAC>::10.11.2.1/304 MAC/IP
+  2:172.16.0.2:1100::0::<vCE11-2 MAC>::10.11.0.2/304 MAC/IP
+  2:172.16.0.2:1100::0::<vCE11-2 MAC>::10.11.1.2/304 MAC/IP
+  2:172.16.0.2:1100::0::<vCE11-2 MAC>::10.11.2.2/304 MAC/IP
+  ```
+
+  The PEs snoop the addresses from the ARP packets, tagged or not. The routes carry no VLAN, so nothing in them says that 10.11.1.2 lives in VLAN 1101.
+* vR1 has one MAC entry for vCE11-2, with all three addresses on it. vCE11-2 uses the same `ae0` MAC in every VLAN, and the instance has one bridge domain, so the three VLANs share one MAC table.
+* The service carries frames as they are: it has no VLAN ID of its own, so it has nothing to translate VLAN 1101 into. Both sites must use the same tag for the same VLAN. If one site needed VLAN 1101 untagged, or as another VLAN, it would need a service that maps a VLAN to its port, such as a VLAN-based or VLAN-aware instance.
 
 ## Task 6: EVPN state
 
@@ -156,9 +171,9 @@ set interfaces ge-0/0/5 disable
 commit
 ```
 
-* vCE11-1 keeps reaching vCE11-2 through vR8. LACP on vCE11-1 removes ge-0/0/5 from the bundle.
-* vR8 becomes the designated forwarder for site 1, as the only PE left on the segment.
-* vR1 has no attachment circuit left in `C11-evpn`, so it withdraws every C11 route it originated. On vR2, `show route table bgp.evpn.0 | match "^[1-4]:172.16.0.1:"` returns nothing.
+vCE11-1 keeps reaching vCE11-2 through vR8. LACP on vCE11-1 removes ge-0/0/5 from the bundle. vR8 becomes the designated forwarder for site 1, as the only PE left on the segment.
+
+*vR1 has no attachment circuit left in `C11-evpn`, so it withdraws every C11 route it originated. On vR2, `show route table bgp.evpn.0 | match "^[1-4]:172.16.0.1:"` returns nothing.
 
 ```
 # vR1

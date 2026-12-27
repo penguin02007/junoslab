@@ -81,6 +81,7 @@ show l2-learning vxlan-tunnel-end-point remote
 > - vR2 and vR7 each need two LAGs, one per site 2 CE, and each LAG is its own Ethernet segment.
 > - The CE only sees one bundle if both PEs of a segment send the same LACP system ID.
 > - netlab created `unit 0` and an `mtu` on the CE-facing ports. A LAG member can't have either.
+> - On Junos, an `ae` interface with no logical unit stays down, and LACP doesn't come up even with the ESI and system ID right. Each LAG needs its `unit 0 family bridge` from Task 4, so configure it together with the LAG.
 
 > **Task 4 - VLAN-aware instance**
 > - A VLAN-aware service on Junos is a `virtual-switch` instance with one bridge domain per VLAN, and EVPN has to be told which of its VLANs to extend.

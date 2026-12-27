@@ -54,7 +54,8 @@ The CE runs LACP on `ae0` over its two uplinks. It only forms one bundle if both
 
 The Ethernet segment identifier (ESI) names the link bundle in EVPN. Both PEs of a site configure the same 10-byte ESI. The first byte `00` is type 0, a value set by hand. `esi all-active` lets both PEs forward unicast for the segment. Without it the segment is single-active, and only the designated forwarder forwards.
 
-netlab created `unit 0` and an `mtu` on ge-0/0/5. A LAG member can't have units or its own MTU (`Setting mtu on ae child device is not allowed`), so the port is cleared first.
+> [!Tips]
+netlab created `unit 0` and an `mtu` on ge-0/0/5. A LAG member can't have units or its own MTU, so the port must be cleared first.
 
 ```
 # vR1, vR8 - site 1
@@ -91,7 +92,6 @@ show lacp interfaces ae0
 show interfaces ae0 terse
 ```
 
-* On each PE, `ae0` is up with ge-0/0/5 `Collecting distributing`.
 * On each C8 CE, `show lacp interfaces ae0` shows both ge-0/0/5 and ge-0/0/6 `Collecting distributing`, with the same partner system ID.
 
 ## Task 4: EVPN instance `C8-evpn`
@@ -147,12 +147,13 @@ ping 192.168.100.2 count 3
 
 The ping succeeds without `DUP!` replies, and the same from vCE8-2.
 
-## Task 5: EVPN instance `C9-evpn`
+## Task 5: EVPN instance
 
-* C9 needs its own instance: in the VLAN-based service, one EVPN instance carries one VLAN. Its own route target keeps C9's routes out of `C8-evpn` and the other way round.
-* As in Task 4, the instance needs a `protocols evpn` stanza, even with nothing under it. Without it the commit fails with `Protocol EVPN must be configured in the evpn instance`.
-* netlab created `unit 0` without a VLAN ID on ge-0/0/6, which a tagged interface doesn't accept, so the port is cleared first.
-* The sites are single-homed, so there is no ESI: the interface belongs to the null ESI `00:00:00:00:00:00:00:00:00:00`.
+C9 needs its own instance in VLAN-based service, one EVPN instance carries one VLAN. Its own route target keeps C9's routes out of `C8-evpn` and the other way round.
+
+The sites are single-homed, so there is no ESI: the interface belongs to the null ESI `00:00:00:00:00:00:00:00:00:00`.
+
+With `none`, frames are normalised to untagged, the output shows `VLAN ID: None` and no `VLAN-bundle service interface` line, and the instance no longer carries the CEs' tags unchanged. Juniper's guidance to configure `vlan-id` or `vlan-id none` applies to the VLAN-based service, not to a VLAN bundle.
 
 ```
 # vR1 - 172.16.0.1

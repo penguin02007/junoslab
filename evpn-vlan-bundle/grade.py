@@ -26,8 +26,9 @@ SITE_PES = {1: ("vr1", "vr8"), 2: ("vr2", "vr7")}
 SITE_CE = {1: "vce11-1", 2: "vce11-2"}
 NULL_ESI = "00:00:00:00:00:00:00:00:00:00"
 INSTANCE, RD_SUFFIX, TARGET = "C11-evpn", 1100, "target:65000:1100"
-UNTAGGED = {"vce11-1": "10.11.0.1", "vce11-2": "10.11.0.2"}  # site 1 native VLAN, site 2 untagged
-TAGGED = {1101: "10.11.1.1", 1102: "10.11.2.1"}            # site 1 tagged units
+UNTAGGED = {"vce11-1": "10.11.0.1", "vce11-2": "10.11.0.2"}  # unit 0, native VLAN, sent untagged
+TAGGED = {1101: {"vce11-1": "10.11.1.1", "vce11-2": "10.11.1.2"},  # tagged units on both CEs
+          1102: {"vce11-1": "10.11.2.1", "vce11-2": "10.11.2.2"}}
 TASKS = [1, 2, 3, 4, 5, 6]  # Task 7 (failover) is not graded
 
 
@@ -160,12 +161,15 @@ class Grader:
         for node, lo in PES.items():
             cfg = self.config(node, f"routing-instances {INSTANCE}")
             ifl = re.search(rf"{INSTANCE} interface (ae0\.\d+)", cfg)
+            # any active vlan-id, including "vlan-id none", turns the instance into a VLAN-based service
+            vlan_id = (re.search(rf"^set routing-instances {INSTANCE} vlan-id ", cfg, re.M)
+                       and not re.search(rf"^deactivate routing-instances {INSTANCE} vlan-id", cfg, re.M))
             checks = {
                 "instance-type evpn": "instance-type evpn" in cfg,
                 "interface ae0.<unit>": ifl,
                 f"RD {lo}:{RD_SUFFIX}": f"route-distinguisher {lo}:{RD_SUFFIX}" in cfg,
                 TARGET: f"vrf-target {TARGET}" in cfg,
-                "no instance vlan-id": not re.search(rf"{INSTANCE} vlan-id \d+", cfg),
+                "no instance vlan-id (not even none)": not vlan_id,
             }
             bad = [k for k, v in checks.items() if not v]
             self.check(4, not bad, f"{node}: {INSTANCE} " + ("ok" if not bad else "missing " + ", ".join(bad)), cfg)
@@ -184,17 +188,19 @@ class Grader:
     # ---- Task 5 ---------------------------------------------------------------------------
     def task5(self):
         print("\nTask 5: tag transparency")
-        for vlan, addr in TAGGED.items():
-            dest = addr.rsplit(".", 1)[0] + ".2"
-            ok, out = self.lab.ping("vce11-1", dest)
-            m = re.search(r"(\d+) packets received", out)
-            self.check(5, m and m.group(1) == "0", f"vce11-1: ping {dest} in VLAN {vlan} gets no reply", out)
+        for vlan, addrs in TAGGED.items():
+            for ce in addrs:
+                dest = [a for c, a in addrs.items() if c != ce][0]
+                ok, out = self.lab.ping(ce, dest)
+                self.check(5, ok, f"{ce}: ping {dest} in VLAN {vlan}", out)
         rr = self.lab.run("vrr", "show route table bgp.evpn.0 match-prefix 2:*", cache=False)
-        for vlan, addr in TAGGED.items():
-            hits = re.findall(rf"^2:(172\.16\.0\.\d+):{RD_SUFFIX}::0::[0-9a-f:]+::{re.escape(addr)}/304", rr, re.M)
-            site1 = [h for h in hits if h in (PES["vr1"], PES["vr8"])]
-            self.check(5, site1, f"vrr: VLAN {vlan} address {addr} in a Type 2 route with tag 0 from site 1"
-                       + (f" ({', '.join(site1)})" if site1 else ""), rr)
+        for vlan, addrs in TAGGED.items():
+            for ce, addr in addrs.items():
+                site = 1 if ce == SITE_CE[1] else 2
+                hits = re.findall(rf"^2:(172\.16\.0\.\d+):{RD_SUFFIX}::0::[0-9a-f:]+::{re.escape(addr)}/304", rr, re.M)
+                pes = [h for h in hits if h in (PES[n] for n in SITE_PES[site])]
+                self.check(5, pes, f"vrr: VLAN {vlan} address {addr} in a Type 2 route with tag 0 from site {site}"
+                           + (f" ({', '.join(pes)})" if pes else ""), rr)
 
     # ---- Task 6 ---------------------------------------------------------------------------
     def task6(self):

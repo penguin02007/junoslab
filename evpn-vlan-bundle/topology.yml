@@ -3,7 +3,7 @@
 # Core as in evpn-vlan-based, with OSPF instead of IS-IS: OSPF area 0 + LDP + iBGP (vrr = RR). PEs: vr1, vr2, vr7, vr8.
 # Customer C11: site 1 (vce11-1) is dual-homed to vr1 and vr8, site 2 (vce11-2) to vr2 and vr7.
 #   Both CEs bundle their two uplinks into ae0 with LACP.
-#   Site 1 is tagged: VLANs 1101 and 1102, plus untagged frames on a native VLAN. Site 2 is untagged.
+#   Both sites send VLANs 1101 and 1102 tagged, plus untagged frames on a native VLAN.
 # The CEs are preconfigured (ce.j2). PE attachment circuits and EVPN are left for the tasks.
 provider: clab
 defaults.device: vjunos-router

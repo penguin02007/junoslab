@@ -6,25 +6,27 @@
 
 | PE  | PE interface | CE      | Site            | CE interface | CE traffic                          |
 |-----|--------------|---------|-----------------|--------------|-------------------------------------|
-| vR1 | ge-0/0/5     | vCE11-1 | C11 S1 (tagged)   | ge-0/0/5     | VLAN 1101, VLAN 1102, untagged      |
-| vR8 | ge-0/0/5     | vCE11-1 | C11 S1 (tagged)   | ge-0/0/6     | VLAN 1101, VLAN 1102, untagged      |
-| vR2 | ge-0/0/5     | vCE11-2 | C11 S2 (untagged) | ge-0/0/5     | untagged                            |
-| vR7 | ge-0/0/5     | vCE11-2 | C11 S2 (untagged) | ge-0/0/6     | untagged                            |
+| vR1 | ge-0/0/5     | vCE11-1 | C11 S1 | ge-0/0/5     | VLAN 1101, VLAN 1102, untagged      |
+| vR8 | ge-0/0/5     | vCE11-1 | C11 S1 | ge-0/0/6     | VLAN 1101, VLAN 1102, untagged      |
+| vR2 | ge-0/0/5     | vCE11-2 | C11 S2 | ge-0/0/5     | VLAN 1101, VLAN 1102, untagged      |
+| vR7 | ge-0/0/5     | vCE11-2 | C11 S2 | ge-0/0/6     | VLAN 1101, VLAN 1102, untagged      |
 
 | Device  | Interface | VLAN on the wire  | Address       |
 |---------|-----------|-------------------|---------------|
 | vCE11-1 | ae0.0     | untagged (native) | 10.11.0.1/24  |
 | vCE11-1 | ae0.1101  | 1101              | 10.11.1.1/24  |
 | vCE11-1 | ae0.1102  | 1102              | 10.11.2.1/24  |
-| vCE11-2 | ae0.0     | untagged          | 10.11.0.2/24  |
+| vCE11-2 | ae0.0     | untagged (native) | 10.11.0.2/24  |
+| vCE11-2 | ae0.1101  | 1101              | 10.11.1.2/24  |
+| vCE11-2 | ae0.1102  | 1102              | 10.11.2.2/24  |
 
-The lab runs OSPF, LDP and iBGP (AS 65000) in the core, with vRR reflecting routes to the PEs. The CEs are preconfigured: each one bundles both uplinks into `ae0` with LACP. vCE11-1 sends VLAN 1101 and VLAN 1102 tagged, and its native VLAN untagged. vCE11-2 sends everything untagged.
+The lab runs OSPF, LDP and iBGP (AS 65000) in the core, with vRR reflecting routes to the PEs. The CEs are preconfigured: each one bundles both uplinks into `ae0` with LACP, sends VLAN 1101 and VLAN 1102 tagged, and sends its native VLAN untagged.
 
 C11 wants one Layer 2 service that carries each site's ports as they are, whatever the frames are tagged with.
 
 # Tasks
 
-1. Verify the underlay. Every core router must have OSPF adjacencies in state `Full`, and vR1, vR2, vR7 and vR8 must each have an LDP label-switched path to the loopbacks of the other three PEs.
+1. Verify underlay. Every core router must have OSPF adjacencies in state `Full`, and vR1, vR2, vR7 and vR8 must each have an LDP label-switched path to the loopbacks of the other three PEs.
 
 2. Enable the iBGP sessions between the PEs and vRR to carry EVPN routes. The existing IPv4 unicast routes must not be affected.
 
@@ -33,10 +35,10 @@ C11 wants one Layer 2 service that carries each site's ports as they are, whatev
 4. Configure an EVPN instance `C11-evpn` that attaches each site's whole port, tagged and untagged frames alike, to one broadcast domain. Don't configure a VLAN ID on the PE, neither on the instance nor on the interface. vCE11-1 and vCE11-2 must be able to ping each other's untagged address.
    - Use route target `target:65000:1100`, and route distinguisher `<loopback>:1100` on each PE.
 
-5. Look at what happens to the tagged traffic of site 1:
-   - From vCE11-1, ping 10.11.1.2 in VLAN 1101. Why does it fail? Do the PEs drop the frames, or something else?
-   - Which IP addresses does vRR see in the Type 2 routes from vR1 and vR8? What do they tell you about where the tagged frames went?
-   - Why can't this service translate VLAN 1101 at site 1 into untagged frames at site 2? What would a site need to take part in VLAN 1101?
+5. vCE11-1 must be able to ping vCE11-2 in VLAN 1101 and in VLAN 1102 without any VLAN configuration on the PEs.
+   - Why tagged pings work although no PE knows VLAN 1101 or 1102?
+   - Which IP addresses does vRR see in the Type 2 routes from each site, and which Ethernet tag do they carry? How many MAC entries does vR1 have for vCE11-2?
+   - Why can't this service translate VLAN 1101 at site 1 into untagged frames, or another VLAN, at site 2?
 
 6. Look at the EVPN state:
    - Which Ethernet tag do the Type 2 and Type 3 routes carry, and why?
@@ -70,13 +72,16 @@ show route table bgp.evpn.0
 > - The CE only sees one bundle if both PEs of a site send the same LACP system ID.
 > - An Ethernet segment is identified by a value that both PEs of the site must configure identically.
 > - netlab created `unit 0` and an `mtu` on ge-0/0/5. A LAG member can't have either.
+> - On Junos, an `ae` interface with no logical unit stays down, and LACP doesn't come up even with the ESI and system ID right. Here that unit is `ae0 unit 0 family bridge` from Task 4, so configure it together with the LAG.
 
 > **Task 4 - port-based instance**
 > - Without VLAN units, the physical interface itself needs a bridging encapsulation, and its one logical unit carries every frame.
 > - An `instance-type evpn` without a `vlan-id` becomes a VLAN bundle. `show evpn instance extensive` shows the service type.
+> - That includes `vlan-id none`: it makes the instance VLAN-based, normalised to untagged, and the service type line disappears.
 
 > **Task 5 - tags**
 > - The PE snoops ARP on the attachment circuit, also for frames it doesn't look into otherwise.
+> - Type 2 routes disappear when the MAC ages out of the PE's table, after about five minutes without traffic. Ping first, then look.
 
 > **Task 6 - EVPN state**
 > - The second field of a Type 2 or Type 3 route is the Ethernet tag.
