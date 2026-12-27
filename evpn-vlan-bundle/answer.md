@@ -83,9 +83,11 @@ show lacp interfaces ae0
 
 ## Task 4: Port-based instance `C11-evpn`
 
-An evpn instance without a vlan-id has a single bridge domain and doesn't look at the VLAN tag. It is also known as the port-based form and every frame on the port tagged or untagged, belongs to the same domain.
+An evpn instance without a vlan-id has a single bridge domain and doesn't look at the VLAN tag. It is also known as the port-based form, and every frame on the port, tagged or untagged, belongs to the same domain.
 
 To verify, run `show evpn instance extensive` and check for Service interface type and it should be listing `VLAN-bundle service interface`.
+
+Don't add `vlan-id none` either. With `none`, the instance becomes VLAN-based: frames are normalised to untagged, the output shows `VLAN ID: None` and no `VLAN-bundle service interface` line, and the instance no longer carries the CEs' tags unchanged. Juniper's guidance to configure `vlan-id` or `vlan-id none` applies to the VLAN-based service, not to a VLAN bundle.
 
 ```
 # vR1 - 172.16.0.1
@@ -113,7 +115,13 @@ The PE never looks at the tag: the frame leaves vCE11-1 tagged with VLAN 1101, c
 
 ```
 # vCE11-1
-ping 10.11.1.2 count 3 source 10.11.2.1
+ping 10.11.1.2 count 3
+ping 10.11.2.2 count 3
+```
+
+```
+# vRR
+show route table bgp.evpn.0 match-prefix 2:*
 ```
 
 ```
@@ -121,7 +129,7 @@ ping 10.11.1.2 count 3 source 10.11.2.1
 show evpn database instance C11-evpn
 ```
 
-*  vRR has Type 2 routes for all six addresses, all with Ethernet tag 0. Site 1's come from vR1 or vR8, site 2's from vR2 or vR7. A Type 2 route only lives as long as the MAC is in the PE's table: after about five minutes without traffic (the default MAC aging time is 300 seconds) the PE ages the MAC out and withdraws its routes, so ping again before you look:
+* vRR has Type 2 routes for all six addresses, all with Ethernet tag 0. Site 1's come from vR1 or vR8, site 2's from vR2 or vR7. A Type 2 route only lives as long as the MAC is in the PE's table: after about five minutes without traffic (the default MAC aging time is 300 seconds) the PE ages the MAC out and withdraws its routes, so ping again before you look:
 
   ```
   2:172.16.0.1:1100::0::<vCE11-1 MAC>::10.11.0.1/304 MAC/IP
@@ -173,7 +181,7 @@ commit
 
 vCE11-1 keeps reaching vCE11-2 through vR8. LACP on vCE11-1 removes ge-0/0/5 from the bundle. vR8 becomes the designated forwarder for site 1, as the only PE left on the segment.
 
-*vR1 has no attachment circuit left in `C11-evpn`, so it withdraws every C11 route it originated. On vR2, `show route table bgp.evpn.0 | match "^[1-4]:172.16.0.1:"` returns nothing.
+* vR1 has no attachment circuit left in `C11-evpn`, so it withdraws every C11 route it originated. On vR2, `show route table bgp.evpn.0 | match "^[1-4]:172.16.0.1:"` returns nothing.
 
 ```
 # vR1
