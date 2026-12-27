@@ -87,8 +87,6 @@ An evpn instance without a vlan-id has a single bridge domain and doesn't look a
 
 To verify, run `show evpn instance extensive` and check for Service interface type and it should be listing `VLAN-bundle service interface`.
 
-Don't add `vlan-id none` either. With `none`, the instance becomes VLAN-based: frames are normalised to untagged, the output shows `VLAN ID: None` and no `VLAN-bundle service interface` line, and the instance no longer carries the CEs' tags unchanged. Juniper's guidance to configure `vlan-id` or `vlan-id none` applies to the VLAN-based service, not to a VLAN bundle.
-
 ```
 # vR1 - 172.16.0.1
 set routing-instances C11-evpn instance-type evpn

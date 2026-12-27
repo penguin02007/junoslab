@@ -98,6 +98,7 @@ show interfaces ae0 terse
 
 * `instance-type evpn` is a MAC-VRF with exactly one broadcast domain: the VLAN-based service. Its `vlan-id` is the VLAN of the domain, and it must be the same on every PE of the instance.
 * The unit's `vlan-id` is the tag on the wire to the CE, so it only has to match the local CE. When it differs from the instance VLAN, the PE swaps the tag: site 2's unit shows `In(swap .800) Out(swap .801)` in `show interfaces ae0.801`.
+* A VLAN-based instance needs a VLAN ID: a number, as here, or `vlan-id none`. With `none`, the PE normalises frames to untagged: it pops the unit's tag on the way in and pushes it back on the way out, and the routes carry Ethernet tag 0. Juniper's guidance to configure `vlan-id` or `vlan-id none` is about this service. Leave the VLAN ID out entirely and the instance becomes a VLAN bundle instead, as in the evpn-vlan-bundle lab.
 * `protocols evpn` must exist in an `instance-type evpn`, but nothing needs to be listed under it: every interface of the instance is an EVPN interface, and its ESI comes from `ae0`. `protocols evpn interface` is only needed for per-interface EVPN options.
 
 ```
