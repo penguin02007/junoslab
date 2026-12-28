@@ -202,7 +202,7 @@ Output label database, 172.16.0.1:0--172.16.0.8:0
 
 Label values will differ in your lab; the MTU values won't.
 
-### Fix with ignore-mtu-mismatch
+### Fix with ignore-mtu-mismatch on vR1 and its remote PEs
 
 Each PE compares the MTU it receives with its own and refuses the circuit on a mismatch. vR1 sees the mismatch, and so do vR8 and vR2. The option is needed on both ends of each affected circuit.
 
@@ -213,12 +213,12 @@ set protocols l2circuit neighbor 172.16.0.2 interface ge-0/0/5.513 ignore-mtu-mi
 ```
 
 ```
-# vR8
+# vR8 - remote PE of vR1 for VC 512
 set protocols l2circuit neighbor 172.16.0.1 interface ge-0/0/5.512 ignore-mtu-mismatch
 ```
 
 ```
-# vR2
+# vR2 - remote PE of vR1 for VC 513
 set protocols l2circuit neighbor 172.16.0.1 interface ge-0/0/5.513 ignore-mtu-mismatch
 ```
 
