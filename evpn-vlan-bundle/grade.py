@@ -10,7 +10,8 @@ Run on the netlab host, where the lab containers resolve as clab-ml-<id>-<node>:
 The script only runs operational commands (show, ping). It needs sshpass.
 Values the readme leaves open (ESIs, LACP system IDs) are read from the devices and checked for
 consistency, not compared with answer.md.
-Task 7 (failover) and the explanations asked for in Task 6 are not graded.
+Task 7 grades the preference-based DF election in steady state; the link failure test and the
+explanations asked for in Task 6 are not graded.
 """
 import argparse
 import re
@@ -29,7 +30,12 @@ INSTANCE, RD_SUFFIX, TARGET = "C11-evpn", 1100, "target:65000:1100"
 UNTAGGED = {"vce11-1": "10.11.0.1", "vce11-2": "10.11.0.2"}  # unit 0, native VLAN, sent untagged
 TAGGED = {1101: {"vce11-1": "10.11.1.1", "vce11-2": "10.11.1.2"},  # tagged units on both CEs
           1102: {"vce11-1": "10.11.2.1", "vce11-2": "10.11.2.2"}}
-TASKS = [1, 2, 3, 4, 5, 6]  # Task 7 (failover) is not graded
+TASKS = [1, 2, 3, 4, 5, 6, 7]  # Task 7: the DF election is graded, the link failure is not
+# CE uplink -> PE at the other end (topology.yml)
+UPLINK_PE = {"vce11-1": {"ge-0/0/5": "vr1", "ge-0/0/6": "vr8"},
+             "vce11-2": {"ge-0/0/5": "vr2", "ge-0/0/6": "vr7"}}
+DF = {1: "vr8", 2: "vr7"}      # Task 7: designated forwarder (highest preference) per site
+BACKUP = {1: "vr1", 2: "vr2"}  # Task 7: backup forwarder per site
 
 
 class Lab:
@@ -142,8 +148,17 @@ class Grader:
             self.check(3, "esi all-active" in cfg, f"{node}: ae0 esi all-active", cfg)
             self.check(3, self.sysid(node), f"{node}: LACP system-id {self.sysid(node) or 'none'}", cfg)
             lacp = self.lab.run(node, "show lacp interfaces ae0")
-            self.check(3, re.search(r"ge-0/0/5\s+Current.*Collecting distributing", lacp),
-                       f"{node}: ge-0/0/5 collecting distributing", lacp)
+            ok = re.search(r"ge-0/0/5\s+Current.*Collecting distributing", lacp)
+            if ok:
+                why = ""
+            elif "device ae0 not found" in lacp:
+                why = " (device ae0 not found: is chassis aggregated-devices ethernet device-count set?)"
+            elif "not found" in lacp or not lacp.strip():
+                why = " (no LACP on ae0)"
+            else:
+                m = re.search(r"ge-0/0/5\s+(\S+)\s+\S+\s+\S+\s+(\S+(?: \S+)?)\s*$", lacp, re.M)
+                why = f" (receive state {m.group(1)}, mux state {m.group(2)})" if m else ""
+            self.check(3, ok, f"{node}: ge-0/0/5 collecting distributing{why}", lacp)
         for site, (a, b) in SITE_PES.items():
             self.check(3, self.esi(a) and self.esi(a) == self.esi(b), f"site {site}: {a} and {b} use the same ESI")
             self.check(3, self.sysid(a) and self.sysid(a) == self.sysid(b),
@@ -151,8 +166,9 @@ class Grader:
         self.check(3, self.esi("vr1") != self.esi("vr2"), "site 1 and site 2 use different ESIs")
         for ce in UNTAGGED:
             lacp = self.lab.run(ce, "show lacp interfaces ae0")
-            up = sorted(set(re.findall(r"(ge-0/0/[56])\s+Current.*Collecting distributing", lacp)))
-            self.check(3, len(up) == 2, f"{ce}: both uplinks in ae0 ({', '.join(up) or 'none'})", lacp)
+            up = set(re.findall(r"(ge-0/0/[56])\s+Current.*Collecting distributing", lacp))
+            parts = [f"{p} to {pe} " + ("up" if p in up else "not collecting") for p, pe in UPLINK_PE[ce].items()]
+            self.check(3, len(up) == 2, f"{ce}: both uplinks in ae0 ({'; '.join(parts)})", lacp)
 
     # ---- Task 4 ---------------------------------------------------------------------------
     def task4(self):
@@ -229,6 +245,44 @@ class Grader:
         m = re.search(r"Number of bridge domains: (\d+)", out)
         self.check(6, m and m.group(1) == "1", f"vr1: {INSTANCE} has one bridge domain ({m.group(1) if m else 'none'})", out)
 
+    # ---- Task 7 ---------------------------------------------------------------------------
+    def task7(self):
+        print("\nTask 7: designated forwarder (link failure not graded)")
+        self.lab.prefetch([(n, "show configuration interfaces ae0 | display set") for n in PES]
+                          + [(n, f"show evpn instance {INSTANCE} extensive") for n in PES])
+        prefs = {}
+        for node in PES:
+            cfg = self.config(node, "interfaces ae0")
+            m = (None if re.search(r"^deactivate interfaces ae0 esi df-election-type", cfg, re.M)
+                 else re.search(r"^set interfaces ae0 esi df-election-type preference value (\d+)", cfg, re.M))
+            prefs[node] = int(m.group(1)) if m else None
+            self.check(7, m, f"{node}: ae0 esi df-election-type preference value {prefs[node] or 'not set'}", cfg)
+        for site, pes in SITE_PES.items():
+            df, bk = DF[site], BACKUP[site]
+            self.check(7, prefs[df] is not None and prefs[bk] is not None and prefs[df] > prefs[bk],
+                       f"site {site}: {df} preference higher than {bk} "
+                       f"({prefs[df] if prefs[df] is not None else 'not set'} vs "
+                       f"{prefs[bk] if prefs[bk] is not None else 'not set'})")
+            for node in pes:
+                out = self.lab.run(node, f"show evpn instance {INSTANCE} extensive")
+                esi = self.esi(node) or NULL_ESI
+                seg = re.search(rf"ESI: {esi}(.*?)(?=\n\s*ESI: |\Z)", out, re.S)
+                seg = seg.group(1) if seg else ""
+                algo = re.search(r"DF Election Algorithm: (.*)", seg)
+                got_df = re.search(r"Designated forwarder: ([\d.]+)", seg)
+                got_bk = re.search(r"Backup forwarder: ([\d.]+)", seg)
+                algo = algo.group(1).strip() if algo else "none"
+                self.check(7, "pref" in algo.lower(), f"{node}: site {site} DF election algorithm {algo}", out)
+                got = got_df.group(1) if got_df else "none"
+                self.check(7, got == PES[df], f"{node}: site {site} DF is {got} (expected {df} {PES[df]})", out)
+                got = got_bk.group(1) if got_bk else "none"
+                self.check(7, got == PES[bk], f"{node}: site {site} backup forwarder is {got} "
+                                              f"(expected {bk} {PES[bk]})", out)
+        for ce, addr in UNTAGGED.items():
+            dest = [a for c, a in UNTAGGED.items() if c != ce][0]
+            ok, out = self.lab.ping(ce, dest)
+            self.check(7, ok, f"{ce}: ping {dest} (untagged)", out)
+
     def summary(self):
         print("\nSummary")
         total_ok = total = 0
@@ -246,7 +300,7 @@ class Grader:
 def main():
     ap = argparse.ArgumentParser(description="Grade the evpn-vlan-bundle lab")
     ap.add_argument("--id", required=True, help="netlab multilab ID (containers are clab-ml-<id>-<node>)")
-    ap.add_argument("--task", type=int, nargs="*", choices=TASKS, help="tasks to grade (default: 1-6)")
+    ap.add_argument("--task", type=int, nargs="*", choices=TASKS, help="tasks to grade (default: all)")
     ap.add_argument("--user", default="admin")
     ap.add_argument("--password", default="admin@123")
     ap.add_argument("-v", "--verbose", action="store_true", help="show device output for failed checks")

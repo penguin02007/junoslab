@@ -9,9 +9,6 @@
 
 `C11-evpn` uses `target:65000:1100`. The ESI and LACP system ID values are examples: any value works if both PEs of a site use the same one and the two sites differ.
 
-> [!NOTE]
-> Validated on 2026-12-24 with netlab 26.09 and vJunos-router 23.4R2-S2.1: every configuration in this key was committed on a live lab, `grade.py` passed all checks, and the outputs below were observed. The tagged pings in Task 5 were added and validated on 2026-12-27. Labels, MACs and timers will differ in your lab.
-
 ## Task 1: Verify underlay
 
 ```
@@ -159,7 +156,7 @@ show route table bgp.evpn.0
 
 **MAC learning:** on vR1, vCE11-2's MAC has the active source `00:00:00:00:00:00:00:00:11:02`, the ESI of site 2, and vR2 has vCE11-1's MAC against `::11:01`.
 
-**Designated forwarder:** with the default election, the PEs of a segment are ordered by address, and the VLAN modulo the number of PEs picks one. The bundle has no VLAN, so the value is 0 and the lowest address wins: vR1 for site 1 with vR8 as backup, and vR2 for site 2 with vR7 as backup.
+**Designated forwarder:** with the default election, the PEs of a segment are ordered by address, and the VLAN modulo the number of PEs picks one. The bundle has no VLAN, so the value is 0 and the lowest address wins: vR1 for site 1 with vR8 as backup, and vR2 for site 2 with vR7 as backup. Task 7 changes this with preference-based election.
 
 **Adding a VLAN:**
 
@@ -169,25 +166,56 @@ show route table bgp.evpn.0
 | VLAN-aware | A new bridge domain and VLAN in the existing instance |
 | Port-based bundle | Nothing on the PE: the CE just sends the new VLAN |
 
-## Task 7: Link failure
+## Task 7: Designated forwarder
+
+With preference-based election, the PE with the highest preference on a segment is the DF. vR8 and vR7 get the higher value, and vR1 and vR2 the lower one. The values are examples: any pair works as long as the primary's is higher.
 
 ```
-# vR1
+# vR8, vR7 - primary
+set interfaces ae0 esi df-election-type preference value 200
+```
+
+```
+# vR1, vR2 - backup
+set interfaces ae0 esi df-election-type preference value 100
+```
+
+```
+# vR1, vR8 (site 1) and vR2, vR7 (site 2)
+show evpn instance C11-evpn extensive | find "ESI: "
+show route table bgp.evpn.0 match-prefix 4:* extensive | match "^4:|DF election"
+```
+
+* For the local ESI, `DF Election Algorithm` shows preference-based election, `Designated forwarder` is 172.16.0.8 for site 1 and 172.16.0.7 for site 2, and `Backup forwarder` is 172.16.0.1 and 172.16.0.2. Both PEs of a segment must show the same DF.
+* Each PE advertises its election type and preference in the DF Election extended community of its Type 4 route (`DF election:preference(0x2):200`). That is how the PEs of a segment learn each other's value.
+* The election type belongs to the segment. If only one PE of a segment is set to preference, the two PEs run different algorithms and may elect different DFs.
+* vCE11-1 and vCE11-2 still reach each other. With all-active multihoming, both PEs forward unicast; the DF role only decides which PE sends BUM traffic to the CE.
+
+### Link failure
+
+```
+# vR8
 set interfaces ge-0/0/5 disable
 commit
 ```
 
-vCE11-1 keeps reaching vCE11-2 through vR8. LACP on vCE11-1 removes ge-0/0/5 from the bundle. vR8 becomes the designated forwarder for site 1, as the only PE left on the segment.
+```
+# vR1, vR2
+show evpn instance C11-evpn extensive | find "ESI: "
+show route table bgp.evpn.0 | match "^[1-4]:172.16.0.8:"
+```
 
-* vR1 has no attachment circuit left in `C11-evpn`, so it withdraws every C11 route it originated. On vR2, `show route table bgp.evpn.0 | match "^[1-4]:172.16.0.1:"` returns nothing.
+* vCE11-1 keeps reaching vCE11-2 through vR1. LACP on vCE11-1 removes ge-0/0/6 from the bundle.
+* vR1 becomes the DF for site 1, because it is the only PE left on the segment, despite its lower preference.
+* vR8 has no attachment circuit left in `C11-evpn`, so it withdraws every C11 route it originated. On vR2, the `match` above returns nothing.
 
 ```
-# vR1
+# vR8
 delete interfaces ge-0/0/5 disable
 commit
 ```
 
-Within a minute of the link coming back, vR1 is the designated forwarder for site 1 again.
+When the link comes back, vR8 advertises its routes again and, with the higher preference, takes the DF role back from vR1.
 
 ## Final configuration
 
@@ -200,6 +228,7 @@ set interfaces ge-0/0/5 gigether-options 802.3ad ae0
 set interfaces ae0 encapsulation ethernet-bridge
 set interfaces ae0 esi 00:00:00:00:00:00:00:00:11:01
 set interfaces ae0 esi all-active
+set interfaces ae0 esi df-election-type preference value 100
 set interfaces ae0 aggregated-ether-options lacp active
 set interfaces ae0 aggregated-ether-options lacp system-id 00:00:00:00:11:01
 set interfaces ae0 unit 0 family bridge
@@ -219,6 +248,7 @@ set interfaces ge-0/0/5 gigether-options 802.3ad ae0
 set interfaces ae0 encapsulation ethernet-bridge
 set interfaces ae0 esi 00:00:00:00:00:00:00:00:11:01
 set interfaces ae0 esi all-active
+set interfaces ae0 esi df-election-type preference value 200
 set interfaces ae0 aggregated-ether-options lacp active
 set interfaces ae0 aggregated-ether-options lacp system-id 00:00:00:00:11:01
 set interfaces ae0 unit 0 family bridge
@@ -238,6 +268,7 @@ set interfaces ge-0/0/5 gigether-options 802.3ad ae0
 set interfaces ae0 encapsulation ethernet-bridge
 set interfaces ae0 esi 00:00:00:00:00:00:00:00:11:02
 set interfaces ae0 esi all-active
+set interfaces ae0 esi df-election-type preference value 100
 set interfaces ae0 aggregated-ether-options lacp active
 set interfaces ae0 aggregated-ether-options lacp system-id 00:00:00:00:11:02
 set interfaces ae0 unit 0 family bridge
@@ -257,6 +288,7 @@ set interfaces ge-0/0/5 gigether-options 802.3ad ae0
 set interfaces ae0 encapsulation ethernet-bridge
 set interfaces ae0 esi 00:00:00:00:00:00:00:00:11:02
 set interfaces ae0 esi all-active
+set interfaces ae0 esi df-election-type preference value 200
 set interfaces ae0 aggregated-ether-options lacp active
 set interfaces ae0 aggregated-ether-options lacp system-id 00:00:00:00:11:02
 set interfaces ae0 unit 0 family bridge
