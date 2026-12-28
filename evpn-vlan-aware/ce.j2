@@ -1,12 +1,17 @@
 {# Customer CEs. Set format.
    - C10 CEs bundle ge-0/0/5 and ge-0/0/6 into ae0 with LACP. A LAG member can't have logical units or an
      MTU of its own, so the deletes free the ports netlab configured.
-     - vce10-1 (site 1, tagged): VLAN 1001 and VLAN 1002 on tagged units.
+     - vce10-1 (site 1, untagged and tagged): VLAN 1001 untagged on unit 0 through the native VLAN, VLAN 1002
+       on a tagged unit. A customer loopback (10.10.255.1) reaches vce10-2a's loopback over VLAN 1001.
      - vce10-2a and vce10-2b (site 2, untagged): one untagged unit each, in VLAN 1001 and VLAN 1002.
+       vce10-2a has the customer loopback 10.10.255.2 and the route back to vce10-1's.
+   The students don't change the CEs: the PEs have to accept what the CEs send.
    - C12 CEs (optional VXLAN task): untagged ge-0/0/5, single-homed. #}
 {% set c10 = {
-  'vce10-1':  { 'vlans': [ 1001, 1002 ], 'host': 1, 'desc': 'C10 site 1, tagged' },
-  'vce10-2a': { 'vlan': 1001, 'host': 2, 'desc': 'C10 site 2, untagged, VLAN 1001' },
+  'vce10-1':  { 'native': 1001, 'vlans': [ 1002 ], 'host': 1, 'desc': 'C10 site 1, VLAN 1001 untagged, VLAN 1002 tagged',
+                'lo': '10.10.255.1', 'peer_lo': '10.10.255.2', 'peer': '10.10.1.2' },
+  'vce10-2a': { 'vlan': 1001, 'host': 2, 'desc': 'C10 site 2, untagged, VLAN 1001',
+                'lo': '10.10.255.2', 'peer_lo': '10.10.255.1', 'peer': '10.10.1.1' },
   'vce10-2b': { 'vlan': 1002, 'host': 2, 'desc': 'C10 site 2, untagged, VLAN 1002' },
 } %}
 {% set c12 = { 'vce12-1': 1, 'vce12-2': 2 } %}
@@ -21,7 +26,11 @@ set interfaces {{ port }} gigether-options 802.3ad ae0
 set interfaces ae0 description "{{ ce.desc }}"
 set interfaces ae0 aggregated-ether-options lacp active
 {%   if ce.vlans is defined %}
-set interfaces ae0 vlan-tagging
+set interfaces ae0 flexible-vlan-tagging
+set interfaces ae0 native-vlan-id {{ ce.native }}
+set interfaces ae0 unit 0 description "VLAN {{ ce.native }}, untagged (native)"
+set interfaces ae0 unit 0 vlan-id {{ ce.native }}
+set interfaces ae0 unit 0 family inet address 10.10.{{ ce.native - 1000 }}.{{ ce.host }}/24
 {%     for vlan in ce.vlans %}
 set interfaces ae0 unit {{ vlan }} description "VLAN {{ vlan }}"
 set interfaces ae0 unit {{ vlan }} vlan-id {{ vlan }}
@@ -29,6 +38,10 @@ set interfaces ae0 unit {{ vlan }} family inet address 10.10.{{ vlan - 1000 }}.{
 {%     endfor %}
 {%   else %}
 set interfaces ae0 unit 0 family inet address 10.10.{{ ce.vlan - 1000 }}.{{ ce.host }}/24
+{%   endif %}
+{%   if ce.lo is defined %}
+set interfaces lo0 unit 0 family inet address {{ ce.lo }}/32
+set routing-options static route {{ ce.peer_lo }}/32 next-hop {{ ce.peer }}
 {%   endif %}
 {% else %}
 set interfaces ge-0/0/5 description "C12, untagged"

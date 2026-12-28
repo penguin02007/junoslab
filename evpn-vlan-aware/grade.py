@@ -33,6 +33,8 @@ SEGMENTS = {
 }
 CE_ADDR = {"vce10-1": {1001: "10.10.1.1", 1002: "10.10.2.1"}, "vce10-2a": {1001: "10.10.1.2"},
            "vce10-2b": {1002: "10.10.2.2"}}
+NATIVE = {"site 1": 1001}  # vce10-1 sends VLAN 1001 untagged, VLAN 1002 tagged
+CE_LOOPBACK = {"vce10-1": "10.10.255.1", "vce10-2a": "10.10.255.2"}  # routed over VLAN 1001
 VX = {"instance": "C12-vxlan", "rd": 1200, "target": "target:65000:1200", "vni": "11200",
       "pes": {"vr1": "ge-0/0/6", "vr2": "ge-0/0/7"}, "ces": {"vce12-1": "10.12.0.1", "vce12-2": "10.12.0.2"}}
 TASKS = [1, 2, 3, 4, 5, 6, 8]  # Task 7 (failover) is not graded
@@ -72,8 +74,9 @@ class Lab:
         with ThreadPoolExecutor(max_workers=12) as pool:
             list(pool.map(lambda p: self.run(*p), pairs))
 
-    def ping(self, node, dest, instance=None, count=3):
-        cmd = f"ping {dest} count {count} rapid" + (f" routing-instance {instance}" if instance else "")
+    def ping(self, node, dest, instance=None, count=3, source=None):
+        cmd = (f"ping {dest} count {count} rapid" + (f" routing-instance {instance}" if instance else "")
+               + (f" source {source}" if source else ""))
         for attempt in range(2):  # retry once: on a loaded host the first packet can be lost to ARP
             out = self.run(node, cmd, cache=False)
             m = re.search(r"(\d+) packets transmitted, (\d+) packets received", out)
@@ -125,6 +128,10 @@ class Grader:
                     if peer != ce and vlan in paddrs:
                         ok, out = self.lab.ping(ce, paddrs[vlan])
                         self.check(task, ok, f"{ce}: ping {paddrs[vlan]} in VLAN {vlan}", out)
+        for ce, lo in CE_LOOPBACK.items():
+            peer = [a for c, a in CE_LOOPBACK.items() if c != ce][0]
+            ok, out = self.lab.ping(ce, peer, source=lo)
+            self.check(task, ok, f"{ce}: ping loopback {peer} from {lo} (untagged at both sites)", out)
 
     # ---- Task 1 ---------------------------------------------------------------------------
     def task1(self):
@@ -212,6 +219,12 @@ class Grader:
                 ok = ae and set(vlans) == got and re.search(rf"{INSTANCE} interface {ae}\.\d+", inst)
                 self.check(4, ok, f"{node}: {ae} carries VLAN {', '.join(map(str, sorted(got))) or 'none'} in {INSTANCE}"
                            f" (expected {', '.join(map(str, vlans))})", cfg)
+                if name in NATIVE:
+                    native = (None if re.search(rf"^deactivate interfaces {ae} native-vlan-id", cfg, re.M)
+                              else re.search(rf"^set interfaces {ae} native-vlan-id (\d+)", cfg, re.M))
+                    self.check(4, native and int(native.group(1)) == NATIVE[name],
+                               f"{node}: {ae} puts untagged frames in VLAN {NATIVE[name]}"
+                               f" (native-vlan-id {native.group(1) if native else 'none'})", cfg)
         rr = self.lab.run("vrr", "show route table bgp.evpn.0 match-prefix 3:*")
         for node, lo in PES.items():
             tags = sorted(set(re.findall(rf"^3:{re.escape(lo)}:{RD_SUFFIX}::(\d+)::", rr, re.M)))

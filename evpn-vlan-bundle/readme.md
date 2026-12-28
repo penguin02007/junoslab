@@ -20,9 +20,9 @@
 | vCE11-2 | ae0.1101  | 1101              | 10.11.1.2/24  |
 | vCE11-2 | ae0.1102  | 1102              | 10.11.2.2/24  |
 
-The lab runs OSPF, LDP and iBGP (AS 65000) in the core, with vRR reflecting routes to the PEs. The CEs are preconfigured: each one bundles both uplinks into `ae0` with LACP, sends VLAN 1101 and VLAN 1102 tagged, and sends its native VLAN untagged.
+The lab runs OSPF, LDP and iBGP (AS 65000) in the core, with vRR reflecting routes to the PEs. The CEs are preconfigured, and you must not change them: each one bundles both uplinks into `ae0` with LACP, sends VLAN 1101 and VLAN 1102 tagged, and sends its native VLAN untagged.
 
-C11 wants one Layer 2 service that carries each site's ports as they are, whatever the frames are tagged with.
+C11 wants one Layer 2 service that carries each site's ports as they are, whatever the frames are tagged with: the service must carry the untagged and the tagged traffic of both sites.
 
 # Tasks
 

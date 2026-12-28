@@ -2,8 +2,8 @@
 
 | PE  | Loopback   | Segment                     | LAG | ESI                           | LACP system ID    | Port mode          | RD              |
 |-----|------------|-----------------------------|-----|-------------------------------|-------------------|--------------------|-----------------|
-| vR1 | 172.16.0.1 | S1, vCE10-1 (tagged)        | ae0 | 00:00:00:00:00:00:00:00:10:01 | 00:00:00:00:10:01 | trunk 1001-1002    | 172.16.0.1:1000 |
-| vR8 | 172.16.0.8 | S1, vCE10-1 (tagged)        | ae0 | 00:00:00:00:00:00:00:00:10:01 | 00:00:00:00:10:01 | trunk 1001-1002    | 172.16.0.8:1000 |
+| vR1 | 172.16.0.1 | S1, vCE10-1 (native 1001)   | ae0 | 00:00:00:00:00:00:00:00:10:01 | 00:00:00:00:10:01 | trunk 1001-1002, native 1001 | 172.16.0.1:1000 |
+| vR8 | 172.16.0.8 | S1, vCE10-1 (native 1001)   | ae0 | 00:00:00:00:00:00:00:00:10:01 | 00:00:00:00:10:01 | trunk 1001-1002, native 1001 | 172.16.0.8:1000 |
 | vR2 | 172.16.0.2 | S2, vCE10-2a (untagged)     | ae0 | 00:00:00:00:00:00:00:00:10:02 | 00:00:00:00:10:02 | access VLAN 1001   | 172.16.0.2:1000 |
 | vR2 | 172.16.0.2 | S2, vCE10-2b (untagged)     | ae1 | 00:00:00:00:00:00:00:00:10:03 | 00:00:00:00:10:03 | access VLAN 1002   |                 |
 | vR7 | 172.16.0.7 | S2, vCE10-2a (untagged)     | ae0 | 00:00:00:00:00:00:00:00:10:02 | 00:00:00:00:10:02 | access VLAN 1001   | 172.16.0.7:1000 |
@@ -12,7 +12,7 @@
 `C10-vs` uses `target:65000:1000`. The ESI and LACP system ID values and the LAG and bridge-domain names are examples: any value works if both PEs of a segment use the same one and the three segments differ.
 
 > [!NOTE]
-> Validated on 2026-12-24 with netlab 26.09 and vJunos-router 23.4R2-S2.1: every configuration in this key, including the VXLAN task, was committed on a live lab, `grade.py` passed all checks, and the outputs below were observed. Labels, MACs and timers will differ in your lab.
+> Validated on 2026-12-24 with netlab 26.09 and vJunos-router 23.4R2-S2.1: every configuration in this key, including the VXLAN task, was committed on a live lab, `grade.py` passed all checks, and the outputs below were observed. Site 1's untagged VLAN 1001 and the CE loopbacks were added and validated on 2026-12-28. Labels, MACs and timers will differ in your lab.
 
 ## Task 1: Verify underlay
 
@@ -45,7 +45,7 @@ set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.8 family evpn signalin
 
 Each CE bundle is its own Ethernet segment, with its own ESI and LACP system ID on both of its PEs. vR2 and vR7 have two segments each, so they need two LAGs, `ae0` for vCE10-2a and `ae1` for vCE10-2b, and `device-count 2`.
 
-The port mode is part of the attachment circuit: the site 1 LAG is a trunk for both VLANs, and each site 2 LAG is an access port in one VLAN, which takes and sends untagged frames. netlab created `unit 0` and an `mtu` on the CE-facing ports, which a LAG member can't have, so the ports are cleared first.
+The port mode is part of the attachment circuit. The site 1 LAG is a trunk for both VLANs, and `native-vlan-id 1001` puts vCE10-1's untagged frames in VLAN 1001 and sends VLAN 1001 back to it untagged. The native VLAN lives on the physical interface and needs `flexible-vlan-tagging`, and `encapsulation ethernet-bridge` is refused on a tagged interface (`ethernet encapsulation not allowed on tagged interfaces`). Each site 2 LAG is an access port in one VLAN, which takes and sends untagged frames. netlab created `unit 0` and an `mtu` on the CE-facing ports, which a LAG member can't have, so the ports are cleared first.
 
 ```
 # vR1, vR8 - site 1
@@ -57,6 +57,7 @@ set interfaces ae0 esi all-active
 set interfaces ae0 aggregated-ether-options lacp active
 set interfaces ae0 aggregated-ether-options lacp system-id 00:00:00:00:10:01
 set interfaces ae0 flexible-vlan-tagging
+set interfaces ae0 native-vlan-id 1001
 set interfaces ae0 encapsulation flexible-ethernet-services
 set interfaces ae0 unit 0 family bridge interface-mode trunk
 set interfaces ae0 unit 0 family bridge vlan-id-list 1001-1002
@@ -93,7 +94,7 @@ Every PE member is `Collecting distributing`, and each C10 CE has both uplinks i
 
 * `instance-type virtual-switch` holds several bridge domains in one EVPN instance: one RD, one route target, one set of Ethernet segments for all of C10's VLANs.
 * Each bridge domain has a `vlan-id`, the normalized VLAN of the service, and `extended-vlan-list` tells EVPN which of them to extend over the core.
-* The attachment circuits only need to land in the right bridge domain: the site 1 trunk lands in both, each site 2 access port in one. `C10-vs` doesn't care whether the frames arrived tagged.
+* The attachment circuits only need to land in the right bridge domain: the site 1 trunk lands in both, with untagged frames in VLAN 1001 through the native VLAN, and each site 2 access port in one. Once a frame is in a bridge domain, `C10-vs` doesn't care whether it arrived tagged. Untagged traffic from both CEs ends up in bridge domain `bd1001`.
 
 ```
 # vR1 - 172.16.0.1
@@ -124,9 +125,10 @@ vR8 uses vR1's lines, and vR7 vR2's lines, with their own loopback in the route 
 # vCE10-1
 ping 10.10.1.2 count 3
 ping 10.10.2.2 count 3
+ping 10.10.255.2 source 10.10.255.1 count 3
 ```
 
-Both pings succeed. `show evpn instance C10-vs extensive` shows two bridge domains, VLAN 1001 and VLAN 1002.
+All three pings succeed: VLAN 1001 untagged at both ends, VLAN 1002 tagged at site 1 and untagged at site 2, and loopback to loopback over the untagged VLAN 1001. Without `native-vlan-id` on vR1 and vR8, the VLAN 1001 and loopback pings fail and VLAN 1002 still works. `show evpn instance C10-vs extensive` shows two bridge domains, VLAN 1001 and VLAN 1002.
 
 ## Task 5: Tagged and untagged sites
 
@@ -137,9 +139,10 @@ show route table bgp.evpn.0 match-prefix 2:*
 show evpn database instance C10-vs
 ```
 
-* The Type 2 routes for vCE10-2a carry Ethernet tag 1001, for example `2:172.16.0.2:1000::1001::<vCE10-2a MAC>::10.10.1.2/304`, and those for vCE10-2b carry 1002. The tag isn't taken from the frame, which has none: it is the VLAN of the bridge domain that the access port belongs to. vCE10-1's MAC appears twice, once with 1001 and once with 1002, because it sends in both VLANs.
+* The Type 2 routes for vCE10-2a carry Ethernet tag 1001, for example `2:172.16.0.2:1000::1001::<vCE10-2a MAC>::10.10.1.2/304`, and those for vCE10-2b carry 1002. The tag isn't taken from the frame, which has none: it is the VLAN of the bridge domain that the access port belongs to. vCE10-1 sends VLAN 1001 untagged too, and its routes carry 1001 all the same, taken from the native VLAN. vCE10-1's MAC appears twice, once with 1001 and once with 1002, because it sends in both VLANs from the same `ae0` MAC, and each bridge domain learns it separately.
+* VLAN 1001 frames cross the core without an 802.1Q tag: the MPLS label identifies the instance, and the PE maps the frame to `bd1001`. On the way out, vR2 or vR7 sends it to vCE10-2a untagged through the access port, and vR1 or vR8 sends VLAN 1001 to vCE10-1 untagged through the native VLAN. The loopback traffic is routed by the CEs over VLAN 1001, so in EVPN it is the same CE MACs and the same routes as the VLAN 1001 ping.
 * On vR1, `show evpn database` lists vCE10-2a only under VLAN 1001, from ESI `::10:02`, and vCE10-2b only under VLAN 1002, from ESI `::10:03`. The two bridge domains have separate MAC tables (`show bridge mac-table instance C10-vs`), so C10 carries no traffic between them. Routing between them would need an IRB or a router, which this lab doesn't have.
-* **VLAN 1003:** site 1 adds 1003 to its trunk's `vlan-id-list`, and every PE adds a bridge domain and the VLAN to `extended-vlan-list`. Site 2 needs a new untagged host, so a new LAG, a new Ethernet segment with its own ESI, and an access port in VLAN 1003.
+* **VLAN 1003:** site 1 adds 1003 to its trunk's `vlan-id-list` (only one VLAN can be the native one), and every PE adds a bridge domain and the VLAN to `extended-vlan-list`. Site 2 needs a new untagged host, so a new LAG, a new Ethernet segment with its own ESI, and an access port in VLAN 1003.
 
 ## Task 6: EVPN state
 
@@ -248,6 +251,7 @@ set interfaces ae0 esi all-active
 set interfaces ae0 aggregated-ether-options lacp active
 set interfaces ae0 aggregated-ether-options lacp system-id 00:00:00:00:10:01
 set interfaces ae0 flexible-vlan-tagging
+set interfaces ae0 native-vlan-id 1001
 set interfaces ae0 encapsulation flexible-ethernet-services
 set interfaces ae0 unit 0 family bridge interface-mode trunk
 set interfaces ae0 unit 0 family bridge vlan-id-list 1001-1002
@@ -271,6 +275,7 @@ set interfaces ae0 esi all-active
 set interfaces ae0 aggregated-ether-options lacp active
 set interfaces ae0 aggregated-ether-options lacp system-id 00:00:00:00:10:01
 set interfaces ae0 flexible-vlan-tagging
+set interfaces ae0 native-vlan-id 1001
 set interfaces ae0 encapsulation flexible-ethernet-services
 set interfaces ae0 unit 0 family bridge interface-mode trunk
 set interfaces ae0 unit 0 family bridge vlan-id-list 1001-1002

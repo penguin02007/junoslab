@@ -2,7 +2,8 @@
 # EVPN-MPLS, VLAN-aware bundle service: one EVPN instance, one bridge domain per VLAN.
 # Core as in evpn-vlan-based, with OSPF instead of IS-IS: OSPF area 0 + LDP + iBGP (vrr = RR). PEs: vr1, vr2, vr7, vr8.
 # Customer C10, VLANs 1001 and 1002. Every C10 CE bundles its two uplinks into ae0 with LACP.
-#   Site 1 is tagged: vce10-1 is dual-homed to vr1 and vr8 and carries both VLANs.
+#   Site 1: vce10-1 is dual-homed to vr1 and vr8, VLAN 1001 untagged (native) and VLAN 1002 tagged.
+#   vce10-1 and vce10-2a have customer loopbacks routed over VLAN 1001.
 #   Site 2 is untagged: vce10-2a (VLAN 1001) and vce10-2b (VLAN 1002) are each dual-homed to vr2 and vr7.
 # Customer C12 (optional VXLAN task): vce12-1 single-homed to vr1, vce12-2 to vr2, untagged.
 # The CEs are preconfigured (ce.j2). PE attachment circuits and EVPN are left for the tasks.
