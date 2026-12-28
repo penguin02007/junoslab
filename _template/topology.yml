@@ -1,0 +1,80 @@
+---
+# <Lab title>: one or two lines on what the lab teaches.
+# Core: IS-IS + LDP + iBGP (vrr = RR). PEs: vr1, vr8. vrr is transit only.
+# Customer C<n>: sites, how they attach, which VLANs.
+# The CEs are preconfigured (ce.j2) and must not be changed. PE attachment circuits and services are left for the tasks.
+provider: clab
+defaults.device: vjunos-router
+bgp.as: 65000
+isis:
+  type: level-1
+nodes:
+  vrr:
+    id: 10
+    mgmt.ifname: fxp0
+    module: [ isis, mpls, bgp ]
+    bgp.rr: true
+    loopback:
+      ipv4: 172.16.0.10/32
+  vr1:
+    id: 1
+    mgmt.ifname: fxp0
+    module: [ isis, mpls, bgp ]
+    loopback:
+      ipv4: 172.16.0.1/32
+  vr8:
+    id: 8
+    mgmt.ifname: fxp0
+    module: [ isis, mpls, bgp ]
+    loopback:
+      ipv4: 172.16.0.8/32
+  # Customer CEs: no routing modules. Loopbacks here; units and static routes from ce.j2
+  vce1-1:
+    id: 111
+    mgmt.ifname: fxp0
+    loopback:
+      ipv4: 10.1.255.1/32
+    config: [ ce ]
+  vce1-2:
+    id: 112
+    mgmt.ifname: fxp0
+    loopback:
+      ipv4: 10.1.255.2/32
+    config: [ ce ]
+
+links:
+  - vr1:
+      ifindex: 0
+      ipv4: 172.20.0.0/31
+    vr8:
+      ifindex: 0
+      ipv4: 172.20.0.1/31
+    type: p2p
+  - vr1:
+      ifindex: 8
+      ipv4: 172.20.0.64/31
+    vrr:
+      ifindex: 8
+      ipv4: 172.20.0.65/31
+    type: p2p
+  # PE-CE attachment circuits: no addressing; the CE side comes from ce.j2
+  - vr1:
+      ifindex: 5
+      ipv4: False
+    vce1-1:
+      ifindex: 5
+      ipv4: False
+  - vr8:
+      ifindex: 5
+      ipv4: False
+    vce1-2:
+      ifindex: 5
+      ipv4: False
+
+addressing:
+  loopback:
+    ipv4: 172.16.0.0/24
+    prefix: 32
+  p2p:
+    ipv4: 172.20.0.0/24
+    prefix: 31
