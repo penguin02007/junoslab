@@ -3,14 +3,15 @@
 
 Run on the netlab host, where the lab containers resolve as clab-ml-<id>-<node>:
 
-    python3 grade.py --id 67            # all tasks
+    python3 grade.py --id 67            # Tasks 1-6 and 8
     python3 grade.py --id 67 --task 3 5 # selected tasks
     python3 grade.py --id 67 -v         # show the output behind failed checks
 
 The script only runs operational commands (show, ping). It needs sshpass.
 Values the readme leaves open (ESIs, LACP system IDs, LAG and bridge-domain names) are read from the
 devices and checked for consistency, not compared with answer.md.
-Task 7 (failover) and the explanations asked for in Tasks 5 and 6 are not graded.
+Task 7 (failover) and the explanations asked for in Tasks 5 and 6 are not graded. Task 8 (VXLAN) is
+optional: leave it out with --task 1 2 3 4 5 6.
 """
 import argparse
 import re
@@ -34,7 +35,9 @@ CE_ADDR = {"vce10-1": {1001: "10.10.1.1", 1002: "10.10.2.1"}, "vce10-2a": {1001:
            "vce10-2b": {1002: "10.10.2.2"}}
 NATIVE = {"site 1": 1001}  # vce10-1 sends VLAN 1001 untagged, VLAN 1002 tagged
 CE_LOOPBACK = {"vce10-1": "10.10.255.1", "vce10-2a": "10.10.255.2"}  # routed over VLAN 1001
-TASKS = [1, 2, 3, 4, 5, 6]  # Task 7 (failover) is not graded
+VX = {"instance": "C12-vxlan", "rd": 1200, "target": "target:65000:1200", "vni": "11200",
+      "pes": {"vr1": "ge-0/0/6", "vr2": "ge-0/0/7"}, "ces": {"vce12-1": "10.12.0.1", "vce12-2": "10.12.0.2"}}
+TASKS = [1, 2, 3, 4, 5, 6, 8]  # Task 7 (failover) is not graded
 
 
 def vlan_set(text):
@@ -272,6 +275,39 @@ class Grader:
         m = re.search(r"Number of bridge domains: (\d+)", out["vr1"])
         self.check(6, m and m.group(1) == "2", f"vr1: {INSTANCE} has two bridge domains ({m.group(1) if m else 'none'})", out["vr1"])
 
+    # ---- Task 8 ---------------------------------------------------------------------------
+    def task8(self):
+        print("\nTask 8: optional, EVPN-VXLAN for C12")
+        name = VX["instance"]
+        for node, port in VX["pes"].items():
+            cfg = self.config(node, f"routing-instances {name}")
+            checks = {
+                "instance-type virtual-switch": "instance-type virtual-switch" in cfg,
+                "vtep-source-interface lo0.0": "vtep-source-interface lo0.0" in cfg,
+                f"interface {port}.<unit>": re.search(rf"{name} interface {re.escape(port)}\.\d+", cfg),
+                f"RD {PES[node]}:{VX['rd']}": f"route-distinguisher {PES[node]}:{VX['rd']}" in cfg,
+                VX["target"]: f"vrf-target {VX['target']}" in cfg,
+                "encapsulation vxlan": "protocols evpn encapsulation vxlan" in cfg,
+                f"vni {VX['vni']}": f"vxlan vni {VX['vni']}" in cfg,
+            }
+            bad = [k for k, v in checks.items() if not v]
+            self.check(8, not bad, f"{node}: {name} " + ("ok" if not bad else "missing " + ", ".join(bad)), cfg)
+        for node in VX["pes"]:
+            peer = [PES[n] for n in VX["pes"] if n != node][0]
+            out = self.lab.run(node, "show l2-learning vxlan-tunnel-end-point remote")
+            self.check(8, re.search(rf"^\s*{re.escape(peer)}\s+{name}", out, re.M),
+                       f"{node}: remote VTEP {peer} in {name}", out)
+        rr = self.lab.run("vrr", f"show route table bgp.evpn.0 match-prefix 3:*:{VX['rd']}* extensive")
+        for node in VX["pes"]:
+            lo = PES[node]
+            blk = rr.split(f"3:{lo}:{VX['rd']}::")[1].split("\n3:")[0] if f"3:{lo}:{VX['rd']}::" in rr else ""
+            ok = blk.startswith(f"{VX['vni']}::") and "encapsulation:vxlan" in blk
+            self.check(8, ok, f"vrr: Type 3 route from {node} with VNI {VX['vni']} and encapsulation vxlan", rr)
+        a, b = VX["ces"].items()
+        for (ce, _), (_, dest) in ((a, b), (b, a)):
+            ok, out = self.lab.ping(ce, dest)
+            self.check(8, ok, f"{ce}: ping {dest}", out)
+
     def summary(self):
         print("\nSummary")
         total_ok = total = 0
@@ -290,7 +326,7 @@ class Grader:
 def main():
     ap = argparse.ArgumentParser(description="Grade the evpn-vlan-aware lab")
     ap.add_argument("--id", required=True, help="netlab multilab ID (containers are clab-ml-<id>-<node>)")
-    ap.add_argument("--task", type=int, nargs="*", choices=TASKS, help="tasks to grade (default: all)")
+    ap.add_argument("--task", type=int, nargs="*", choices=TASKS, help="tasks to grade (default: 1-6 and 8)")
     ap.add_argument("--user", default="admin")
     ap.add_argument("--password", default="admin@123")
     ap.add_argument("-v", "--verbose", action="store_true", help="show device output for failed checks")

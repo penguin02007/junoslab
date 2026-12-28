@@ -5,6 +5,7 @@
 #   Site 1: vce10-1 is dual-homed to vr1 and vr8, VLAN 1001 untagged (native) and VLAN 1002 tagged.
 #   vce10-1 and vce10-2a have customer loopbacks routed over VLAN 1001.
 #   Site 2 is untagged: vce10-2a (VLAN 1001) and vce10-2b (VLAN 1002) are each dual-homed to vr2 and vr7.
+# Customer C12 (optional VXLAN task): vce12-1 single-homed to vr1, vce12-2 to vr2, untagged.
 # The CEs are preconfigured (ce.j2). PE attachment circuits and EVPN are left for the tasks.
 provider: clab
 defaults.device: vjunos-router
@@ -79,6 +80,14 @@ nodes:
     config: [ ce ]
   vce10-2b:
     id: 103
+    mgmt.ifname: fxp0
+    config: [ ce ]
+  vce12-1:
+    id: 121
+    mgmt.ifname: fxp0
+    config: [ ce ]
+  vce12-2:
+    id: 122
     mgmt.ifname: fxp0
     config: [ ce ]
 
@@ -203,6 +212,23 @@ links:
     vce10-2b:
       ifindex: 6
       name: vce10-2b->vr7
+      ipv4: False
+  # C12 (VXLAN): vce12-1 ge-0/0/5 to vr1 ge-0/0/6, vce12-2 ge-0/0/5 to vr2 ge-0/0/7
+  - vr1:
+      ifindex: 6
+      name: vr1->vce12-1
+      ipv4: False
+    vce12-1:
+      ifindex: 5
+      name: vce12-1->vr1
+      ipv4: False
+  - vr2:
+      ifindex: 7
+      name: vr2->vce12-2
+      ipv4: False
+    vce12-2:
+      ifindex: 5
+      name: vce12-2->vr2
       ipv4: False
 
 addressing:

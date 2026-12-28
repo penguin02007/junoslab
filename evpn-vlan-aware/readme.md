@@ -12,6 +12,8 @@
 | vR7 | ge-0/0/5     | vCE10-2a | C10 S2 (untagged, VLAN 1001) | ge-0/0/6   | untagged             |
 | vR2 | ge-0/0/6     | vCE10-2b | C10 S2 (untagged, VLAN 1002) | ge-0/0/5   | untagged             |
 | vR7 | ge-0/0/6     | vCE10-2b | C10 S2 (untagged, VLAN 1002) | ge-0/0/6   | untagged             |
+| vR1 | ge-0/0/6     | vCE12-1  | C12 S1 (Task 8)            | ge-0/0/5     | untagged             |
+| vR2 | ge-0/0/7     | vCE12-2  | C12 S2 (Task 8)            | ge-0/0/5     | untagged             |
 
 | Device   | Interface   | Address       |
 |----------|-------------|---------------|
@@ -21,6 +23,8 @@
 | vCE10-2a | ae0.0       | 10.10.1.2/24  |
 | vCE10-2a | lo0.0       | 10.10.255.2/32 |
 | vCE10-2b | ae0.0       | 10.10.2.2/24  |
+| vCE12-1  | ge-0/0/5.0  | 10.12.0.1/24  |
+| vCE12-2  | ge-0/0/5.0  | 10.12.0.2/24  |
 
 The lab runs OSPF, LDP and iBGP (AS 65000) in the core, with vRR reflecting routes to the PEs.
 
@@ -63,6 +67,11 @@ The CEs are preconfigured, and you must not change them: the PEs have to accept 
    - Which routes does vR7 withdraw, and which ones does it keep? Why?
    - Re-enable the link and check that the segment returns to its previous state.
 
+8. Optional, outside the JNCIE-SP scope. Connect vCE12-1 and vCE12-2 with EVPN over VXLAN instead of MPLS, in a VLAN-aware instance `C12-vxlan` on vR1 and vR2. Use VLAN 1200 on the PEs, VNI 11200, route target `target:65000:1200` and route distinguisher `<loopback>:1200`. The PEs' loopbacks are the VXLAN tunnel endpoints. vCE12-1 and vCE12-2 must be able to ping each other.
+   - Which part of the core does VXLAN still need, and which part not?
+   - Where does the VNI appear in the Type 3 route? How does vR1 learn that vR2 is a VXLAN tunnel endpoint?
+   - What is the largest ping that crosses the VXLAN service, and why is it smaller than over MPLS?
+
 > [!Verification]
 ```
 show ospf neighbor
@@ -72,6 +81,7 @@ show evpn instance C10-vs extensive
 show evpn database instance C10-vs
 show bridge mac-table instance C10-vs
 show route table bgp.evpn.0
+show l2-learning vxlan-tunnel-end-point remote
 ```
 
 > [!Tips]
@@ -97,14 +107,17 @@ show route table bgp.evpn.0
 > - The second field of a Type 1, 2 or 3 route is the Ethernet tag. In a Type 1 route, the ESI comes first, shown in short form.
 > - The default designated forwarder election uses a VLAN ID of the segment.
 
+> **Task 8 - VXLAN**
+> - The instance type stays the same. The bridge domain gets a VNI, and EVPN gets a different encapsulation.
+
 # Grading
 
-`grade.py` checks Tasks 1 to 6 with show and ping commands only. Run it on the netlab host with the lab's multilab ID:
+`grade.py` checks Tasks 1 to 6, and Task 8, with show and ping commands only. Run it on the netlab host with the lab's multilab ID:
 
 ```
-python3 grade.py --id <lab id>             # all tasks
-python3 grade.py --id <lab id> --task 3 5  # selected tasks
-python3 grade.py --id <lab id> -v          # include device output for failed checks
+python3 grade.py --id <lab id>                     # Tasks 1-6 and 8
+python3 grade.py --id <lab id> --task 1 2 3 4 5 6  # without the optional VXLAN task
+python3 grade.py --id <lab id> -v                  # include device output for failed checks
 ```
 
-Task 7 and the explanations asked for in Tasks 5 and 6 are not graded. Run the grader with all links enabled.
+Task 7 and the explanations asked for in Tasks 5, 6 and 8 are not graded. Run the grader with all links enabled.
