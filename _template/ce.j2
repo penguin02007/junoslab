@@ -1,0 +1,11 @@
+{# CE configuration (set format), keyed on inventory_hostname. The CE loopbacks are set in topology.yml. #}
+{% set ce = {
+  'vce1-1': { 'vlan': 100, 'addr': '10.1.100.1/24', 'peer_lo': '10.1.255.2', 'peer': '10.1.100.2' },
+  'vce1-2': { 'vlan': 100, 'addr': '10.1.100.2/24', 'peer_lo': '10.1.255.1', 'peer': '10.1.100.1' },
+}[inventory_hostname] %}
+delete interfaces ge-0/0/5 unit 0
+set interfaces ge-0/0/5 vlan-tagging
+set interfaces ge-0/0/5 unit {{ ce.vlan }} description "C1 VLAN {{ ce.vlan }}"
+set interfaces ge-0/0/5 unit {{ ce.vlan }} vlan-id {{ ce.vlan }}
+set interfaces ge-0/0/5 unit {{ ce.vlan }} family inet address {{ ce.addr }}
+set routing-options static route {{ ce.peer_lo }}/32 next-hop {{ ce.peer }}
