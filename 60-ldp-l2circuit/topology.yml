@@ -1,8 +1,9 @@
 ---
 # LDP-signaled L2VPN (Martini l2circuit) lab, derived from ldp-vpls/topology.yml
-# Core: IS-IS + LDP + iBGP (vrr = RR). PEs: vr1, vr7, vr8. vr2 and vrr are transit only.
+# Core: IS-IS + LDP + iBGP (vrr = RR). PEs: vr1, vr2, vr8. vrr is transit only.
 # Customer C4: three sites, fully meshed with point-to-point l2circuits (VLAN 512, 513, 514).
 # PE-side attachment circuits are left unconfigured; CE VLAN units come from ce-vlans.j2.
+# Each CE has a loopback in 10.4.255.0/24 and static routes to the other CE loopbacks.
 provider: clab
 defaults.device: vjunos-router
 bgp.as: 65000
@@ -39,21 +40,8 @@ nodes:
     vlans:
       vr10_to_vr2:
         ipv4: 172.20.0.66/31
-      vr2_to_vr7:
-        ipv4: 172.20.0.4/31
     loopback:
       ipv4: 172.16.0.2/32
-  vr7:
-    id: 7
-    mgmt.ifname: fxp0
-    module: [ vlan, isis, mpls, bgp ]
-    vlans:
-      vr2_to_vr7:
-        ipv4: 172.20.0.5/31
-      vr7_to_vr8:
-        ipv4: 172.20.0.37/31
-    loopback:
-      ipv4: 172.16.0.7/32
   vr8:
     id: 8
     mgmt.ifname: fxp0
@@ -61,34 +49,32 @@ nodes:
     vlans:
       vr8_to_vr1:
         ipv4: 172.20.0.17/31
-      vr7_to_vr8:
-        ipv4: 172.20.0.36/31
     loopback:
       ipv4: 172.16.0.8/32
-  # Customer C4 CEs: no routing modules, tagged VLAN units from ce-vlans.j2
+  # Customer C4 CEs: no routing modules. Loopbacks set here; VLAN units and static routes from ce-vlans.j2
   vce4-1:
     id: 141
     mgmt.ifname: fxp0
+    loopback:
+      ipv4: 10.4.255.1/32
     config: [ ce-vlans ]
   vce4-2:
     id: 142
     mgmt.ifname: fxp0
+    loopback:
+      ipv4: 10.4.255.2/32
     config: [ ce-vlans ]
   vce4-3:
     id: 143
     mgmt.ifname: fxp0
+    loopback:
+      ipv4: 10.4.255.3/32
     config: [ ce-vlans ]
 
 # Core links
 vlans:
   vr8_to_vr1:
     id: 118
-    mode: route
-  vr2_to_vr7:
-    id: 127
-    mode: route
-  vr7_to_vr8:
-    id: 178
     mode: route
   vr10_to_vr1:
     id: 206
@@ -116,22 +102,6 @@ links:
       ifindex: 3
       name: vR8->vR1
       vlan.trunk: [ vr8_to_vr1 ]
-  - vr2:
-      ifindex: 4
-      name: vR2->vR7
-      vlan.trunk: [ vr2_to_vr7 ]
-    vr7:
-      ifindex: 4
-      name: vR7->vR2
-      vlan.trunk: [ vr2_to_vr7 ]
-  - vr7:
-      ifindex: 2
-      name: vR7->vR8
-      vlan.trunk: [ vr7_to_vr8 ]
-    vr8:
-      ifindex: 2
-      name: vR8->vR7
-      vlan.trunk: [ vr7_to_vr8 ]
   - vr1:
       ifindex: 8
       name: vR1->vR10
@@ -166,13 +136,13 @@ links:
       ifindex: 5
       name: vce4-2->vr8
       ipv4: False
-  - vr7:
+  - vr2:
       ifindex: 5
-      name: vr7->vce4-3
+      name: vr2->vce4-3
       ipv4: False
     vce4-3:
       ifindex: 5
-      name: vce4-3->vr7
+      name: vce4-3->vr2
       ipv4: False
 
 addressing:

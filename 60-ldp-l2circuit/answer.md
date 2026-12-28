@@ -2,9 +2,15 @@
 
 | PE  | Loopback   | CE-facing port | Circuits (VC ID = VLAN)                                   |
 |-----|------------|----------------|-----------------------------------------------------------|
-| vR1 | 172.16.0.1 | ge-0/0/5       | 512 to vR8 (172.16.0.8), 513 to vR7 (172.16.0.7)          |
-| vR8 | 172.16.0.8 | ge-0/0/5       | 512 to vR1 (172.16.0.1), 514 to vR7 (172.16.0.7)          |
-| vR7 | 172.16.0.7 | ge-0/0/5       | 513 to vR1 (172.16.0.1), 514 to vR8 (172.16.0.8)          |
+| vR1 | 172.16.0.1 | ge-0/0/5       | 512 to vR8 (172.16.0.8), 513 to vR2 (172.16.0.2)          |
+| vR8 | 172.16.0.8 | ge-0/0/5       | 512 to vR1 (172.16.0.1), 514 to vR2 (172.16.0.2)          |
+| vR2 | 172.16.0.2 | ge-0/0/5       | 513 to vR1 (172.16.0.1), 514 to vR8 (172.16.0.8)          |
+
+| CE     | Loopback      | Static routes to the remote CE loopbacks                |
+|--------|---------------|---------------------------------------------------------|
+| vCE4-1 | 10.4.255.1/32 | 10.4.255.2 via 10.4.12.2 (VLAN 512), 10.4.255.3 via 10.4.13.3 (VLAN 513) |
+| vCE4-2 | 10.4.255.2/32 | 10.4.255.1 via 10.4.12.1 (VLAN 512), 10.4.255.3 via 10.4.23.3 (VLAN 514) |
+| vCE4-3 | 10.4.255.3/32 | 10.4.255.1 via 10.4.13.1 (VLAN 513), 10.4.255.2 via 10.4.23.2 (VLAN 514) |
 
 ## Task 1: Verify underlay
 
@@ -14,11 +20,12 @@ Verify IS-IS level-1 adjacencies and LDP on the core links.
 show isis adjacency
 show ldp session
 show route table inet.3 protocol ldp
-ping mpls ldp 172.16.0.7 count 3
+ping mpls ldp 172.16.0.8 count 3
+ping mpls ldp 172.16.0.2 count 3
 ```
 
 * Every core link has an IS-IS adjacency and an `Operational` LDP session.
-* On vR1, `inet.3` contains `172.16.0.7/32` and `172.16.0.8/32` as `[LDP/9]` routes. vR8 and vR7 have the matching routes.
+* On vR1, `inet.3` contains `172.16.0.2/32` and `172.16.0.8/32` as `[LDP/9]` routes. vR8 and vR2 have the matching routes; their paths to each other go through vR1.
 
 ## Task 2: Attachment circuits
 
@@ -47,7 +54,7 @@ set interfaces ge-0/0/5 unit 514 vlan-id 514
 ```
 
 ```
-# vR7 - VLANs 513, 514
+# vR2 - VLANs 513, 514
 delete interfaces ge-0/0/5
 set interfaces ge-0/0/5 flexible-vlan-tagging
 set interfaces ge-0/0/5 encapsulation flexible-ethernet-services
@@ -73,18 +80,18 @@ Each circuit is configured under `protocols l2circuit` with the remote PE loopba
 # vR1
 set protocols ldp interface lo0.0
 set protocols l2circuit neighbor 172.16.0.8 interface ge-0/0/5.512 virtual-circuit-id 512
-set protocols l2circuit neighbor 172.16.0.7 interface ge-0/0/5.513 virtual-circuit-id 513
+set protocols l2circuit neighbor 172.16.0.2 interface ge-0/0/5.513 virtual-circuit-id 513
 ```
 
 ```
 # vR8
 set protocols ldp interface lo0.0
 set protocols l2circuit neighbor 172.16.0.1 interface ge-0/0/5.512 virtual-circuit-id 512
-set protocols l2circuit neighbor 172.16.0.7 interface ge-0/0/5.514 virtual-circuit-id 514
+set protocols l2circuit neighbor 172.16.0.2 interface ge-0/0/5.514 virtual-circuit-id 514
 ```
 
 ```
-# vR7
+# vR2
 set protocols ldp interface lo0.0
 set protocols l2circuit neighbor 172.16.0.1 interface ge-0/0/5.513 virtual-circuit-id 513
 set protocols l2circuit neighbor 172.16.0.8 interface ge-0/0/5.514 virtual-circuit-id 514
@@ -106,21 +113,27 @@ show l2circuit connections
 # vCE4-1
 ping 10.4.12.2 count 3
 ping 10.4.13.3 count 3
+ping 10.4.255.2 source 10.4.255.1 count 3
+ping 10.4.255.3 source 10.4.255.1 count 3
 ```
 
 ```
 # vCE4-2
 ping 10.4.12.1 count 3
 ping 10.4.23.3 count 3
+ping 10.4.255.1 source 10.4.255.2 count 3
+ping 10.4.255.3 source 10.4.255.2 count 3
 ```
 
 ```
 # vCE4-3
 ping 10.4.13.1 count 3
 ping 10.4.23.2 count 3
+ping 10.4.255.1 source 10.4.255.3 count 3
+ping 10.4.255.2 source 10.4.255.3 count 3
 ```
 
-All pings must succeed. Each VLAN is a separate point-to-point circuit. For example vCE4-1 cannot reach 10.4.23.0/24.
+All pings must succeed. Each VLAN is a separate point-to-point circuit. For example vCE4-1 cannot reach 10.4.23.0/24. The loopback pings follow the CE static routes: vCE4-1 reaches 10.4.255.2 over VC 512 and 10.4.255.3 over VC 513. Use `source`: without it the CE sends from its VLAN address, and the test no longer proves that the remote CE routes back to the loopback.
 
 ### Common mistakes
 
@@ -133,7 +146,9 @@ All pings must succeed. Each VLAN is a separate point-to-point circuit. For exam
 | Circuit status `VM` (VLAN ID mismatch) | The units at the two ends use different VLAN IDs |
 | Commit error on ge-0/0/5 | Old units left on the port, or `encapsulation vlan-ccc` on a unit without `flexible-ethernet-services` on the port |
 
-## Task 4: Labels
+## Task 4: Labels and MTU
+
+### Labels before the change
 
 ```
 # vR1
@@ -155,70 +170,74 @@ show ldp database session 172.16.0.1 l2circuit extensive
   - `MTU: 1492`. netlab sets `mtu 1514` on ge-0/0/5. The l2circuit MTU signaled in LDP is the interface MTU minus 22 bytes: the 14-byte Ethernet header and two 4-byte VLAN tags (a `flexible-vlan-tagging` port allows two). 1514 - 14 - 4 - 4 = 1492.
   - `Requested VLAN ID: 512`.
 
-## Task 5: MTU mismatch
+### Jumbo MTU on vR1
 
 ```
-# vR8
-set interfaces ge-0/0/5 mtu 2000
+# vR1
+set interfaces ge-0/0/5 mtu 9192
 commit
 run show l2circuit connections
 ```
 
-**What happens and why:** vR8 advertises a larger MTU in its label mappings for VC 512 and VC 514, (1978) while vR1 and vR7 still advertise 1492. Both ends of an l2circuit must signal the same MTU, so both circuits go down with status `MM` (MTU mismatch), and vCE4-2 loses connectivity on VLANs 512 and 514. VC 513 (vR1 - vR7) isn't affected.
+**What happens and why:** vR1 now advertises MTU 9170 (9192 - 22) in its label mappings for VC 512 and VC 513, while vR8 and vR2 still advertise 1492. Both ends of an l2circuit must signal the same MTU, so both circuits go down with status `MM` (MTU mismatch) on all three PEs. vCE4-1 loses VLANs 512 and 513 and both remote loopbacks. VC 514 (vR8 - vR2) isn't affected, because neither of its PEs changed.
 
 ```
-show ldp database session 172.16.0.1 l2circuit extensive
+# vR1
+show ldp database session 172.16.0.8 l2circuit extensive
 ```
 
-On vR8 this shows the different MTU values in the input and output label databases for VC 512:
+The input and output label databases now show different MTU values for VC 512:
 
 ```
-Input label database, 172.16.0.8:0--172.16.0.1:0
+Input label database, 172.16.0.1:0--172.16.0.8:0
  299904      L2CKT CtrlWord VLAN VC 512
             MTU: 1492 Requested VLAN ID: 512 ...
-Output label database, 172.16.0.8:0--172.16.0.1:0
+Output label database, 172.16.0.1:0--172.16.0.8:0
  299840      L2CKT CtrlWord VLAN VC 512
-            MTU: 1978 Requested VLAN ID: 512 ...
+            MTU: 9170 Requested VLAN ID: 512 ...
 ```
 
-* **Output (vR8 advertises):** 2000 - 14 (Ethernet header) - 4 - 4 (two VLAN tags) = **1978**.
-* **Input (vR1 advertises):** 1514 - 14 - 4 - 4 = **1492**.
+* **Output (vR1 advertises):** 9192 - 14 (Ethernet header) - 4 - 4 (two VLAN tags) = **9170**.
+* **Input (vR8 advertises):** 1514 - 14 - 4 - 4 = **1492**.
 
 Label values will differ in your lab; the MTU values won't.
 
-If you add `ignore-mtu-mismatch` on vR8 only, vR8 shows VC 512 and VC 514 as `Up`, but vR1 and vR7 still show `MM`, and vCE4-2 still can't ping. Each PE checks the MTU on its own, so both ends need the option.
+### Fix with ignore-mtu-mismatch
 
-**Fix without changing the interface MTU:** tell the PEs to ignore the MTU mismatch, on both ends of each affected circuit:
-
-```
-# vR8
-set protocols l2circuit neighbor 172.16.0.1 interface ge-0/0/5.512 ignore-mtu-mismatch
-set protocols l2circuit neighbor 172.16.0.7 interface ge-0/0/5.514 ignore-mtu-mismatch
-```
+Each PE compares the MTU it receives with its own and refuses the circuit on a mismatch. vR1 sees the mismatch, and so do vR8 and vR2. The option is needed on both ends of each affected circuit.
 
 ```
 # vR1
 set protocols l2circuit neighbor 172.16.0.8 interface ge-0/0/5.512 ignore-mtu-mismatch
+set protocols l2circuit neighbor 172.16.0.2 interface ge-0/0/5.513 ignore-mtu-mismatch
 ```
 
 ```
-# vR7
-set protocols l2circuit neighbor 172.16.0.8 interface ge-0/0/5.514 ignore-mtu-mismatch
+# vR8
+set protocols l2circuit neighbor 172.16.0.1 interface ge-0/0/5.512 ignore-mtu-mismatch
 ```
 
-Alternatively, make vR8 advertise the same MTU as its neighbors with the per-circuit `mtu` option, for example `set protocols l2circuit neighbor 172.16.0.1 interface ge-0/0/5.512 mtu 1500`.
+```
+# vR2
+set protocols l2circuit neighbor 172.16.0.1 interface ge-0/0/5.513 ignore-mtu-mismatch
+```
+
+If you add `ignore-mtu-mismatch` on vR1 only, vR1 shows VC 512 and VC 513 as `Up`, but vR8 and vR2 still show `MM`, and vCE4-1 still can't ping.
 
 ```
 show l2circuit connections
 ```
 
-VC 512 and VC 514 return to `Up`, and the CE pings from Task 3 succeed again.
+VC 512 and VC 513 return to `Up`, and the CE pings from Task 3 succeed again. The label mappings still carry 9170 from vR1 and 1492 from the others: the option only stops the PEs from comparing them. It doesn't make the far end accept bigger frames: a frame from vCE4-1 that is larger than vR8's or vR2's CE-facing MTU still can't be delivered to that site.
+
+The other way to fix it is the per-circuit `mtu` option on vR1, for example `set protocols l2circuit neighbor 172.16.0.8 interface ge-0/0/5.512 mtu 1492`, so vR1 advertises the same MTU as its neighbors. The task asks for `ignore-mtu-mismatch`.
 
 ## Final configuration
 
 ```
 # vR1
 set interfaces ge-0/0/5 flexible-vlan-tagging
+set interfaces ge-0/0/5 mtu 9192
 set interfaces ge-0/0/5 encapsulation flexible-ethernet-services
 set interfaces ge-0/0/5 unit 512 encapsulation vlan-ccc
 set interfaces ge-0/0/5 unit 512 vlan-id 512
@@ -227,13 +246,13 @@ set interfaces ge-0/0/5 unit 513 vlan-id 513
 set protocols ldp interface lo0.0
 set protocols l2circuit neighbor 172.16.0.8 interface ge-0/0/5.512 virtual-circuit-id 512
 set protocols l2circuit neighbor 172.16.0.8 interface ge-0/0/5.512 ignore-mtu-mismatch
-set protocols l2circuit neighbor 172.16.0.7 interface ge-0/0/5.513 virtual-circuit-id 513
+set protocols l2circuit neighbor 172.16.0.2 interface ge-0/0/5.513 virtual-circuit-id 513
+set protocols l2circuit neighbor 172.16.0.2 interface ge-0/0/5.513 ignore-mtu-mismatch
 ```
 
 ```
 # vR8
 set interfaces ge-0/0/5 flexible-vlan-tagging
-set interfaces ge-0/0/5 mtu 2000
 set interfaces ge-0/0/5 encapsulation flexible-ethernet-services
 set interfaces ge-0/0/5 unit 512 encapsulation vlan-ccc
 set interfaces ge-0/0/5 unit 512 vlan-id 512
@@ -242,12 +261,11 @@ set interfaces ge-0/0/5 unit 514 vlan-id 514
 set protocols ldp interface lo0.0
 set protocols l2circuit neighbor 172.16.0.1 interface ge-0/0/5.512 virtual-circuit-id 512
 set protocols l2circuit neighbor 172.16.0.1 interface ge-0/0/5.512 ignore-mtu-mismatch
-set protocols l2circuit neighbor 172.16.0.7 interface ge-0/0/5.514 virtual-circuit-id 514
-set protocols l2circuit neighbor 172.16.0.7 interface ge-0/0/5.514 ignore-mtu-mismatch
+set protocols l2circuit neighbor 172.16.0.2 interface ge-0/0/5.514 virtual-circuit-id 514
 ```
 
 ```
-# vR7
+# vR2
 set interfaces ge-0/0/5 flexible-vlan-tagging
 set interfaces ge-0/0/5 encapsulation flexible-ethernet-services
 set interfaces ge-0/0/5 unit 513 encapsulation vlan-ccc
@@ -256,6 +274,6 @@ set interfaces ge-0/0/5 unit 514 encapsulation vlan-ccc
 set interfaces ge-0/0/5 unit 514 vlan-id 514
 set protocols ldp interface lo0.0
 set protocols l2circuit neighbor 172.16.0.1 interface ge-0/0/5.513 virtual-circuit-id 513
+set protocols l2circuit neighbor 172.16.0.1 interface ge-0/0/5.513 ignore-mtu-mismatch
 set protocols l2circuit neighbor 172.16.0.8 interface ge-0/0/5.514 virtual-circuit-id 514
-set protocols l2circuit neighbor 172.16.0.8 interface ge-0/0/5.514 ignore-mtu-mismatch
 ```
