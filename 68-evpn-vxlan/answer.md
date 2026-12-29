@@ -8,7 +8,7 @@
 The bridge-domain name (`bd1200`) is an example.
 
 > [!NOTE]
-> The EVPN-VXLAN configuration in this key was validated on 2026-12-24 with netlab 26.09 and vJunos-router 23.4R2-S2.1, as Task 8 of the evpn-vlan-aware lab, on a core that also ran MPLS. This standalone lab (OSPF-only underlay, vRR as the spine) and `grade.py` have not been run on a live lab yet. Labels, MACs and timers will differ in your lab.
+> Validated on 2026-12-28 with netlab 26.09 and vJunos-router 23.4R2-S2.1 on lab 68: on a fresh lab `grade.py` passed only Task 1; after the final configuration below was pushed, it passed all 23 checks, and the outputs below were observed. Labels, MACs and timers will differ in your lab.
 
 ## Task 1: Verify underlay
 
