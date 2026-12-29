@@ -167,7 +167,7 @@ show ldp database session 172.16.0.1 l2circuit extensive
 * Label values are allocated dynamically, so yours will differ, but vR1's incoming label must equal vR8's outgoing label for VC 512, and the other way round.
 * Negotiated parameters, which must match on both ends:
   - `CtrlWord` in the prefix and `Negotiated control-word: Yes`: the control word is in use.
-  - `MTU: 1492`. netlab sets `mtu 1514` on ge-0/0/5. The l2circuit MTU signaled in LDP is the interface MTU minus 22 bytes: the 14-byte Ethernet header and two 4-byte VLAN tags (a `flexible-vlan-tagging` port allows two). 1514 - 14 - 4 - 4 = 1492.
+  - `MTU: 1500`. Task 2 deleted ge-0/0/5 and rebuilt it without an `mtu` statement, so the port uses the default. On a `flexible-vlan-tagging` port Junos adds room for two VLAN tags to the default 1514, so `show interfaces ge-0/0/5` reports `MTU: 1522`. The l2circuit MTU signaled in LDP is the interface MTU minus 22 bytes: the 14-byte Ethernet header and the two 4-byte VLAN tags. 1522 - 14 - 4 - 4 = 1500, the payload a CE can send.
   - `Requested VLAN ID: 512`.
 
 ### Jumbo MTU on vR1
@@ -179,7 +179,7 @@ commit
 run show l2circuit connections
 ```
 
-**What happens and why:** vR1 now advertises MTU 9170 (9192 - 22) in its label mappings for VC 512 and VC 513, while vR8 and vR2 still advertise 1492. Both ends of an l2circuit must signal the same MTU, so both circuits go down with status `MM` (MTU mismatch) on all three PEs. vCE4-1 loses VLANs 512 and 513 and both remote loopbacks. VC 514 (vR8 - vR2) isn't affected, because neither of its PEs changed.
+**What happens and why:** vR1 now advertises MTU 9170 (9192 - 22) in its label mappings for VC 512 and VC 513, while vR8 and vR2 still advertise 1500. Both ends of an l2circuit must signal the same MTU, so both circuits go down with status `MM` (MTU mismatch) on all three PEs. vCE4-1 loses VLANs 512 and 513 and both remote loopbacks. VC 514 (vR8 - vR2) isn't affected, because neither of its PEs changed.
 
 ```
 # vR1
@@ -191,14 +191,14 @@ The input and output label databases now show different MTU values for VC 512:
 ```
 Input label database, 172.16.0.1:0--172.16.0.8:0
  299904      L2CKT CtrlWord VLAN VC 512
-            MTU: 1492 Requested VLAN ID: 512 ...
+            MTU: 1500 Requested VLAN ID: 512 ...
 Output label database, 172.16.0.1:0--172.16.0.8:0
  299840      L2CKT CtrlWord VLAN VC 512
             MTU: 9170 Requested VLAN ID: 512 ...
 ```
 
 * **Output (vR1 advertises):** 9192 - 14 (Ethernet header) - 4 - 4 (two VLAN tags) = **9170**.
-* **Input (vR8 advertises):** 1514 - 14 - 4 - 4 = **1492**.
+* **Input (vR8 advertises):** 1522 - 14 - 4 - 4 = **1500**.
 
 Label values will differ in your lab; the MTU values won't.
 
@@ -228,9 +228,9 @@ If you add `ignore-mtu-mismatch` on vR1 only, vR1 shows VC 512 and VC 513 as `Up
 show l2circuit connections
 ```
 
-VC 512 and VC 513 return to `Up`, and the CE pings from Task 3 succeed again. The label mappings still carry 9170 from vR1 and 1492 from the others: the option only stops the PEs from comparing them. It doesn't make the far end accept bigger frames: a frame from vCE4-1 that is larger than vR8's or vR2's CE-facing MTU still can't be delivered to that site.
+VC 512 and VC 513 return to `Up`, and the CE pings from Task 3 succeed again. The label mappings still carry 9170 from vR1 and 1500 from the others: the option only stops the PEs from comparing them. It doesn't make the far end accept bigger frames: a frame from vCE4-1 that is larger than vR8's or vR2's CE-facing MTU still can't be delivered to that site.
 
-The other way to fix it is the per-circuit `mtu` option on vR1, for example `set protocols l2circuit neighbor 172.16.0.8 interface ge-0/0/5.512 mtu 1492`, so vR1 advertises the same MTU as its neighbors. The task asks for `ignore-mtu-mismatch`.
+The other way to fix it is the per-circuit `mtu` option on vR1, for example `set protocols l2circuit neighbor 172.16.0.8 interface ge-0/0/5.512 mtu 1500`, so vR1 advertises the same MTU as its neighbors. The task asks for `ignore-mtu-mismatch`.
 
 ## Final configuration
 

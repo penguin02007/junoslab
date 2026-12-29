@@ -29,8 +29,11 @@ CE_VLANS = {
     "vce4-3": {513: "10.4.13.3", 514: "10.4.23.3"},
 }
 CE_LOOPBACK = {"vce4-1": "10.4.255.1", "vce4-2": "10.4.255.2", "vce4-3": "10.4.255.3"}
-JUMBO_PE, JUMBO_MTU, DEFAULT_MTU = "vr1", 9192, 1514
-L2CKT_OVERHEAD = 22  # Ethernet header + two VLAN tags (flexible-vlan-tagging)
+JUMBO_PE, JUMBO_MTU = "vr1", 9192
+# Signaled l2circuit MTU = interface MTU - 22: 14-byte Ethernet header + two 4-byte VLAN tags.
+# The other PEs keep the default: with no `mtu` statement a flexible-vlan-tagging port shows 1522
+# (1514 + 2 x 4), so they signal 1500. Expected values are read from the PEs, not hard-coded.
+L2CKT_OVERHEAD = 22
 TASKS = [1, 2, 3, 4]
 
 
@@ -212,20 +215,26 @@ class Grader:
                           + [(n, "show configuration protocols l2circuit | display set") for n in PES]
                           + [(JUMBO_PE, f"show ldp database session {PES[p]} l2circuit extensive")
                              for p in jumbo_vcs.values()])
-        # Interface MTUs: jumbo on vr1, default elsewhere.
+        # Interface MTUs: jumbo on vr1, anything but jumbo elsewhere (the default is 1522 with no mtu statement).
+        ifd_mtu = {}
         for node in PES:
             out = self.lab.run(node, f"show interfaces {PE_IFD} | match Link-level")
             m = re.search(r"MTU: (\d+)", out)
-            mtu = int(m.group(1)) if m else None
-            want = JUMBO_MTU if node == JUMBO_PE else DEFAULT_MTU
-            self.check(4, mtu == want, f"{node}: {PE_IFD} MTU {mtu} (expected {want})", out)
-        # vr1 still signals the jumbo MTU and receives the default one: the mismatch is ignored, not removed.
+            ifd_mtu[node] = mtu = int(m.group(1)) if m else None
+            if node == JUMBO_PE:
+                self.check(4, mtu == JUMBO_MTU, f"{node}: {PE_IFD} MTU {mtu} (expected {JUMBO_MTU})", out)
+            else:
+                self.check(4, mtu is not None and mtu < JUMBO_MTU,
+                           f"{node}: {PE_IFD} MTU {mtu} (expected the default, below {JUMBO_MTU})", out)
+        # vr1 still signals the jumbo MTU and receives each peer's own: the mismatch is ignored, not removed.
         for vc, peer in jumbo_vcs.items():
             out = self.lab.run(JUMBO_PE, f"show ldp database session {PES[peer]} l2circuit extensive")
             rx, tx = ldp_mtu(out, vc)
-            want_tx, want_rx = JUMBO_MTU - L2CKT_OVERHEAD, DEFAULT_MTU - L2CKT_OVERHEAD
-            self.check(4, (rx, tx) == (want_rx, want_tx),
-                       f"{JUMBO_PE}: VC {vc} signals MTU {tx}, receives {rx} (expected {want_tx}/{want_rx})", out)
+            want_tx = JUMBO_MTU - L2CKT_OVERHEAD
+            want_rx = ifd_mtu[peer] - L2CKT_OVERHEAD if ifd_mtu[peer] else None
+            self.check(4, want_rx and (rx, tx) == (want_rx, want_tx),
+                       f"{JUMBO_PE}: VC {vc} signals MTU {tx}, receives {rx} from {peer} "
+                       f"(expected {want_tx}/{want_rx}: interface MTUs {JUMBO_MTU}/{ifd_mtu[peer]} - {L2CKT_OVERHEAD})", out)
         # ignore-mtu-mismatch on both ends of the vr1 circuits; no per-circuit mtu override anywhere.
         for vc, (a, b) in CIRCUITS.items():
             if JUMBO_PE not in (a, b):
