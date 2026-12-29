@@ -30,9 +30,13 @@ CE_VLANS = {
 }
 CE_LOOPBACK = {"vce4-1": "10.4.255.1", "vce4-2": "10.4.255.2", "vce4-3": "10.4.255.3"}
 JUMBO_PE, JUMBO_MTU = "vr1", 9192
+# The other PEs keep a default MTU on ge-0/0/5, which shows as one of two values:
+#   1522: no `mtu` statement (the answer deletes and rebuilds the port). A flexible-vlan-tagging
+#         port adds room for two VLAN tags to the Junos default: 1514 + 2 x 4.
+#   1514: netlab's own `mtu 1514`, if the port was edited instead of rebuilt.
+DEFAULT_MTUS = (1514, 1522)
 # Signaled l2circuit MTU = interface MTU - 22: 14-byte Ethernet header + two 4-byte VLAN tags.
-# The other PEs keep the default: with no `mtu` statement a flexible-vlan-tagging port shows 1522
-# (1514 + 2 x 4), so they signal 1500. Expected values are read from the PEs, not hard-coded.
+# The expected received MTU is computed from the remote PE's actual interface MTU.
 L2CKT_OVERHEAD = 22
 TASKS = [1, 2, 3, 4]
 
@@ -215,7 +219,7 @@ class Grader:
                           + [(n, "show configuration protocols l2circuit | display set") for n in PES]
                           + [(JUMBO_PE, f"show ldp database session {PES[p]} l2circuit extensive")
                              for p in jumbo_vcs.values()])
-        # Interface MTUs: jumbo on vr1, anything but jumbo elsewhere (the default is 1522 with no mtu statement).
+        # Interface MTUs: jumbo on vr1, a default value elsewhere.
         ifd_mtu = {}
         for node in PES:
             out = self.lab.run(node, f"show interfaces {PE_IFD} | match Link-level")
@@ -224,8 +228,9 @@ class Grader:
             if node == JUMBO_PE:
                 self.check(4, mtu == JUMBO_MTU, f"{node}: {PE_IFD} MTU {mtu} (expected {JUMBO_MTU})", out)
             else:
-                self.check(4, mtu is not None and mtu < JUMBO_MTU,
-                           f"{node}: {PE_IFD} MTU {mtu} (expected the default, below {JUMBO_MTU})", out)
+                self.check(4, mtu in DEFAULT_MTUS,
+                           f"{node}: {PE_IFD} MTU {mtu} (expected a default: "
+                           f"{' or '.join(map(str, DEFAULT_MTUS))})", out)
         # vr1 still signals the jumbo MTU and receives each peer's own: the mismatch is ignored, not removed.
         for vc, peer in jumbo_vcs.items():
             out = self.lab.run(JUMBO_PE, f"show ldp database session {PES[peer]} l2circuit extensive")
