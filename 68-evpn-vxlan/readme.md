@@ -2,7 +2,7 @@
 
 # Diagram
 
-![EVPN-VXLAN lab topology](evpn-vxlan.png)
+![EVPN-VXLAN lab topology](68-evpn-vxlan.png)
 
 | PE  | PE interface | CE      | Site   | CE interface | CE address    | CE loopback    |
 |-----|--------------|---------|--------|--------------|---------------|----------------|

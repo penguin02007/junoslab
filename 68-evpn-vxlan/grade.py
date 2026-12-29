@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Grade the evpn-vxlan lab.
+"""Grade the 68-evpn-vxlan lab.
 
 Run on the netlab host, where the lab containers resolve as clab-ml-<id>-<node>:
 
-    python3 grade.py --id <n>            # all tasks
-    python3 grade.py --id <n> --task 3 4 # selected tasks
-    python3 grade.py --id <n> -v         # show the output behind failed checks
+    python3 grade.py --id 68            # all tasks
+    python3 grade.py --id 68 --task 3 4 # selected tasks
+    python3 grade.py --id 68 -v         # show the output behind failed checks
 
 The script only runs operational commands (show, ping). It needs sshpass.
 Nothing is compared with MAC addresses; the bridge-domain name and the access unit are read from the
@@ -205,7 +205,7 @@ class Grader:
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Grade the evpn-vxlan lab")
+    ap = argparse.ArgumentParser(description="Grade the 68-evpn-vxlan lab")
     ap.add_argument("--id", required=True, help="netlab multilab ID (containers are clab-ml-<id>-<node>)")
     ap.add_argument("--task", type=int, nargs="*", choices=TASKS, help="tasks to grade (default: all)")
     ap.add_argument("--user", default="admin")
