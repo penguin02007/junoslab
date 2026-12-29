@@ -12,7 +12,7 @@
 `C10-vs` uses `target:65000:1000`. The ESI and LACP system ID values and the LAG and bridge-domain names are examples: any value works if both PEs of a segment use the same one and the three segments differ.
 
 > [!NOTE]
-> Validated on 2026-12-24 with netlab 26.09 and vJunos-router 23.4R2-S2.1: every configuration in this key, including the VXLAN task, was committed on a live lab, `grade.py` passed all checks, and the outputs below were observed. Site 1's untagged VLAN 1001 and the CE loopbacks were added and validated on 2026-12-28. Labels, MACs and timers will differ in your lab.
+> Validated on 2026-12-24 with netlab 26.09 and vJunos-router 23.4R2-S2.1: every configuration in this key was committed on a live lab, `grade.py` passed all checks, and the outputs below were observed. Site 1's untagged VLAN 1001 and the CE loopbacks were added and validated on 2026-12-28. Labels, MACs and timers will differ in your lab.
 
 ## Task 1: Verify underlay
 
@@ -188,56 +188,6 @@ commit
 
 Within a minute of the link coming back, vR7 is the DF for `::10:02` again.
 
-## Task 8: EVPN over VXLAN (optional)
-
-* VXLAN puts the Ethernet frame in UDP and IP between the loopbacks of the PEs. It needs IP reachability between the loopbacks, from OSPF, but no LDP labels.
-* The instance stays a `virtual-switch`. `vtep-source-interface lo0.0` makes the loopback the tunnel endpoint, the bridge domain gets `vxlan vni`, and `protocols evpn encapsulation vxlan` with `extended-vni-list` tells EVPN to use VXLAN for that VNI. The C12 instance runs next to the MPLS instances on the same PEs.
-
-```
-# vR1
-delete interfaces ge-0/0/6
-set interfaces ge-0/0/6 unit 0 family bridge interface-mode access
-set interfaces ge-0/0/6 unit 0 family bridge vlan-id 1200
-set routing-instances C12-vxlan instance-type virtual-switch
-set routing-instances C12-vxlan vtep-source-interface lo0.0
-set routing-instances C12-vxlan interface ge-0/0/6.0
-set routing-instances C12-vxlan route-distinguisher 172.16.0.1:1200
-set routing-instances C12-vxlan vrf-target target:65000:1200
-set routing-instances C12-vxlan protocols evpn encapsulation vxlan
-set routing-instances C12-vxlan protocols evpn extended-vni-list 11200
-set routing-instances C12-vxlan bridge-domains bd1200 vlan-id 1200
-set routing-instances C12-vxlan bridge-domains bd1200 vxlan vni 11200
-```
-
-```
-# vR2
-delete interfaces ge-0/0/7
-set interfaces ge-0/0/7 unit 0 family bridge interface-mode access
-set interfaces ge-0/0/7 unit 0 family bridge vlan-id 1200
-set routing-instances C12-vxlan instance-type virtual-switch
-set routing-instances C12-vxlan vtep-source-interface lo0.0
-set routing-instances C12-vxlan interface ge-0/0/7.0
-set routing-instances C12-vxlan route-distinguisher 172.16.0.2:1200
-set routing-instances C12-vxlan vrf-target target:65000:1200
-set routing-instances C12-vxlan protocols evpn encapsulation vxlan
-set routing-instances C12-vxlan protocols evpn extended-vni-list 11200
-set routing-instances C12-vxlan bridge-domains bd1200 vlan-id 1200
-set routing-instances C12-vxlan bridge-domains bd1200 vxlan vni 11200
-```
-
-```
-# vR1
-show evpn instance C12-vxlan extensive
-show l2-learning vxlan-tunnel-end-point remote
-# vRR
-show route table bgp.evpn.0 match-prefix 3:*:1200* extensive
-```
-
-* vR1 lists `172.16.0.2` as a remote VTEP for VNI 11200, and the instance shows `Encapsulation type: VXLAN`.
-* The Type 3 route is `3:172.16.0.1:1200::11200::172.16.0.1/248`: the VNI takes the place of the Ethernet tag. It also carries the community `encapsulation:vxlan`, and a PMSI attribute of type `INGRESS-REPLICATION` with `Label 11200`, the VNI in the label field. A PE learns its remote VTEPs from these Type 3 routes.
-* vCE12-1 and vCE12-2 ping each other.
-* **MTU:** the core links have an IP MTU of 1500. VXLAN adds 50 bytes (outer Ethernet 14, IP 20, UDP 8, VXLAN 8), so the largest ping from vCE12-1 with `do-not-fragment` is `size 1422`: 1422 + 28 = 1450 bytes of IP, plus 50 = 1500. Over MPLS, vCE10-1's largest is `size 1442`. A real VXLAN core runs with a larger MTU.
-
 ## Final configuration
 
 ```
@@ -356,36 +306,3 @@ set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.7 family evpn signalin
 set protocols bgp group ibgp-peers-ipv4 neighbor 172.16.0.8 family evpn signaling
 ```
 
-Optional Task 8:
-
-```
-# vR1
-delete interfaces ge-0/0/6
-set interfaces ge-0/0/6 unit 0 family bridge interface-mode access
-set interfaces ge-0/0/6 unit 0 family bridge vlan-id 1200
-set routing-instances C12-vxlan instance-type virtual-switch
-set routing-instances C12-vxlan vtep-source-interface lo0.0
-set routing-instances C12-vxlan interface ge-0/0/6.0
-set routing-instances C12-vxlan route-distinguisher 172.16.0.1:1200
-set routing-instances C12-vxlan vrf-target target:65000:1200
-set routing-instances C12-vxlan protocols evpn encapsulation vxlan
-set routing-instances C12-vxlan protocols evpn extended-vni-list 11200
-set routing-instances C12-vxlan bridge-domains bd1200 vlan-id 1200
-set routing-instances C12-vxlan bridge-domains bd1200 vxlan vni 11200
-```
-
-```
-# vR2
-delete interfaces ge-0/0/7
-set interfaces ge-0/0/7 unit 0 family bridge interface-mode access
-set interfaces ge-0/0/7 unit 0 family bridge vlan-id 1200
-set routing-instances C12-vxlan instance-type virtual-switch
-set routing-instances C12-vxlan vtep-source-interface lo0.0
-set routing-instances C12-vxlan interface ge-0/0/7.0
-set routing-instances C12-vxlan route-distinguisher 172.16.0.2:1200
-set routing-instances C12-vxlan vrf-target target:65000:1200
-set routing-instances C12-vxlan protocols evpn encapsulation vxlan
-set routing-instances C12-vxlan protocols evpn extended-vni-list 11200
-set routing-instances C12-vxlan bridge-domains bd1200 vlan-id 1200
-set routing-instances C12-vxlan bridge-domains bd1200 vxlan vni 11200
-```
