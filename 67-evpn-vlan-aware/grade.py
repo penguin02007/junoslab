@@ -10,7 +10,8 @@ Run on the netlab host, where the lab containers resolve as clab-ml-<id>-<node>:
 The script only runs operational commands (show, ping). It needs sshpass.
 Values the readme leaves open (ESIs, LACP system IDs, LAG and bridge-domain names) are read from the
 devices and checked for consistency, not compared with answer.md.
-Task 7 (failover) and the explanations asked for in Tasks 5 and 6 are not graded.
+Task 7 (failover) and the explanations asked for in Tasks 5, 6 and 8 are not graded. Task 8 checks the
+duplicate MAC detection settings and that no MAC is currently suppressed; it doesn't trigger a flap.
 """
 import argparse
 import re
@@ -34,7 +35,7 @@ CE_ADDR = {"vce10-1": {1001: "10.10.1.1", 1002: "10.10.2.1"}, "vce10-2a": {1001:
            "vce10-2b": {1002: "10.10.2.2"}}
 NATIVE = {"site 1": 1001}  # vce10-1 sends VLAN 1001 untagged, VLAN 1002 tagged
 CE_LOOPBACK = {"vce10-1": "10.10.255.1", "vce10-2a": "10.10.255.2"}  # routed over VLAN 1001
-TASKS = [1, 2, 3, 4, 5, 6]  # Task 7 (failover) is not graded
+TASKS = [1, 2, 3, 4, 5, 6, 8]  # Task 7 (failover) is not graded
 
 
 def vlan_set(text):
@@ -82,6 +83,16 @@ class Lab:
                 break
         return ok, out
 
+
+def active(cfg, pattern):
+    """True if a `set` line matches pattern and no `deactivate` line covers it."""
+    deact = [l[len("deactivate "):] for l in cfg.splitlines() if l.startswith("deactivate ")]
+    for line in cfg.splitlines():
+        if line.startswith("set ") and re.search(pattern, line):
+            path = line[len("set "):]
+            if not any(path == d or path.startswith(d + " ") for d in deact):
+                return True
+    return False
 
 
 class Grader:
@@ -272,6 +283,27 @@ class Grader:
         m = re.search(r"Number of bridge domains: (\d+)", out["vr1"])
         self.check(6, m and m.group(1) == "2", f"vr1: {INSTANCE} has two bridge domains ({m.group(1) if m else 'none'})", out["vr1"])
 
+    # ---- Task 8 ---------------------------------------------------------------------------
+    DMD = {"detection-threshold": 3, "detection-window": 60, "auto-recovery-time": 5}
+
+    def task8(self):
+        print("\nTask 8: MAC flap suppression")
+        self.lab.prefetch([(n, f"show configuration routing-instances {INSTANCE} | display set") for n in PES])
+        for node in PES:
+            cfg = self.config(node, f"routing-instances {INSTANCE}")
+            bad = [f"{k} {v}" for k, v in self.DMD.items()
+                   if not active(cfg, rf"^set routing-instances {INSTANCE} protocols evpn duplicate-mac-detection {k} {v}$")]
+            self.check(8, not bad, f"{node}: {INSTANCE} duplicate-mac-detection "
+                       + ("ok" if not bad else "missing " + ", ".join(bad)), cfg)
+        for node in PES:
+            inst = self.lab.run(node, f"show evpn instance {INSTANCE}", cache=False)
+            out = self.lab.run(node, "show evpn database state duplicate", cache=False)
+            # a 6-byte MAC, not the first bytes of a 10-byte ESI in the "Active source" column
+            macs = sorted(set(re.findall(r"(?<![0-9a-f:])(?:[0-9a-f]{2}:){5}[0-9a-f]{2}(?![0-9a-f:])", out, re.I)))
+            # empty output is the good case, so also require that the instance answers
+            ok = INSTANCE in inst and "error" not in out.lower() and not macs
+            self.check(8, ok, f"{node}: {INSTANCE} is up with no suppressed MAC ({', '.join(macs) or 'none'})", inst + out)
+
     def summary(self):
         print("\nSummary")
         total_ok = total = 0
@@ -290,7 +322,7 @@ class Grader:
 def main():
     ap = argparse.ArgumentParser(description="Grade the 67-evpn-vlan-aware lab")
     ap.add_argument("--id", required=True, help="netlab multilab ID (containers are clab-ml-<id>-<node>)")
-    ap.add_argument("--task", type=int, nargs="*", choices=TASKS, help="tasks to grade (default: all)")
+    ap.add_argument("--task", type=int, nargs="*", choices=TASKS, help="tasks to grade (default: 1-6 and 8)")
     ap.add_argument("--user", default="admin")
     ap.add_argument("--password", default="admin@123")
     ap.add_argument("-v", "--verbose", action="store_true", help="show device output for failed checks")

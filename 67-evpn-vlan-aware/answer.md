@@ -11,9 +11,6 @@
 
 `C10-vs` uses `target:65000:1000`. The ESI and LACP system ID values and the LAG and bridge-domain names are examples: any value works if both PEs of a segment use the same one and the three segments differ.
 
-> [!NOTE]
-> Validated on 2026-12-24 with netlab 26.09 and vJunos-router 23.4R2-S2.1: every configuration in this key was committed on a live lab, `grade.py` passed all checks, and the outputs below were observed. Site 1's untagged VLAN 1001 and the CE loopbacks were added and validated on 2026-12-28. Labels, MACs and timers will differ in your lab.
-
 ## Task 1: Verify underlay
 
 ```
@@ -188,6 +185,65 @@ commit
 
 Within a minute of the link coming back, vR7 is the DF for `::10:02` again.
 
+## Task 8: MAC flap suppression
+
+* Each Type 2 route can carry a MAC mobility extended community with a sequence number. When a MAC address shows up behind a different Ethernet segment, the PE that learns it advertises it with a higher sequence number, and the others treat it as a move.
+* `duplicate-mac-detection` counts these moves. When a MAC moves `detection-threshold` times within `detection-window`, the PE marks it as a duplicate and suppresses it. The defaults are 5 moves in 180 seconds, with no automatic recovery.
+* The window is in seconds, but `auto-recovery-time` is in **minutes**. Keep the recovery time longer than the window, as here (5 minutes against 60 seconds), so that the old moves have aged out when the MAC is released.
+
+```
+# vR1, vR2, vR7, vR8
+set routing-instances C10-vs protocols evpn duplicate-mac-detection detection-threshold 3
+set routing-instances C10-vs protocols evpn duplicate-mac-detection detection-window 60
+set routing-instances C10-vs protocols evpn duplicate-mac-detection auto-recovery-time 5
+```
+
+```
+show evpn instance C10-vs extensive | match Duplicate
+show evpn database state duplicate
+```
+
+* The first command shows the threshold, window and auto-recovery time of the instance. The second lists the suppressed MAC addresses, and prints nothing while none is suppressed.
+* **One setting for both VLANs:** the statement belongs to the EVPN instance, so it covers `bd1001` and `bd1002`. In the VLAN-based service, every instance, and so every VLAN, needs its own.
+* **Why vCE10-1 doesn't trigger it:** its MAC is learned in VLAN 1001 and VLAN 1002, but these are separate entries with different Ethernet tags, not a move from one to the other. vR1 and vR8 both advertise it, but with the same ESI, so its source is the segment and not either PE. Only a change of segment within a VLAN is a move.
+
+**Testing it (optional, on your own lab only):** this is the one test that changes a CE, so undo it afterwards. Give vCE10-2a the MAC address of vCE10-1, so that one MAC appears in VLAN 1001 on segments `::10:01` and `::10:02`:
+
+```
+# vCE10-1: note the current address
+show interfaces ae0 | match "Current address"
+# vCE10-2a
+set interfaces ae0 mac <vCE10-1 MAC>
+```
+
+A PE that already has the MAC as a local entry only refreshes it, so sending from both CEs at once isn't enough. Let the sites take turns, at least four within 60 seconds, starting with either one:
+
+```
+# before each turn, on both PEs of the site about to send
+clear bridge mac-table instance C10-vs
+# then on that site's CE
+ping 10.10.1.254 count 3
+```
+
+The address doesn't need to answer: the CE broadcasts ARP from the duplicate MAC, which is enough to learn it. `show evpn database state duplicate` on the PEs should then list the MAC in VLAN 1001. To undo the test:
+
+```
+# vCE10-2a
+delete interfaces ae0 mac
+# PEs
+clear evpn duplicate-mac-suppression
+# vCE10-1, vCE10-2a
+clear arp
+```
+
+### Common mistakes
+
+| Symptom | Cause |
+|---------|-------|
+| A suppressed MAC stays suppressed for hours | `auto-recovery-time` set to 300: the value is in minutes, not seconds |
+| A suppressed MAC never comes back | `auto-recovery-time` missing: the default is no recovery |
+| A MAC is suppressed without a loop or a duplicate | The two PEs of a segment use different ESIs, so their routes look like two locations |
+
 ## Final configuration
 
 ```
@@ -210,6 +266,9 @@ set routing-instances C10-vs interface ae0.0
 set routing-instances C10-vs route-distinguisher 172.16.0.1:1000
 set routing-instances C10-vs vrf-target target:65000:1000
 set routing-instances C10-vs protocols evpn extended-vlan-list 1001-1002
+set routing-instances C10-vs protocols evpn duplicate-mac-detection detection-threshold 3
+set routing-instances C10-vs protocols evpn duplicate-mac-detection detection-window 60
+set routing-instances C10-vs protocols evpn duplicate-mac-detection auto-recovery-time 5
 set routing-instances C10-vs bridge-domains bd1001 vlan-id 1001
 set routing-instances C10-vs bridge-domains bd1002 vlan-id 1002
 ```
@@ -234,6 +293,9 @@ set routing-instances C10-vs interface ae0.0
 set routing-instances C10-vs route-distinguisher 172.16.0.8:1000
 set routing-instances C10-vs vrf-target target:65000:1000
 set routing-instances C10-vs protocols evpn extended-vlan-list 1001-1002
+set routing-instances C10-vs protocols evpn duplicate-mac-detection detection-threshold 3
+set routing-instances C10-vs protocols evpn duplicate-mac-detection detection-window 60
+set routing-instances C10-vs protocols evpn duplicate-mac-detection auto-recovery-time 5
 set routing-instances C10-vs bridge-domains bd1001 vlan-id 1001
 set routing-instances C10-vs bridge-domains bd1002 vlan-id 1002
 ```
@@ -264,6 +326,9 @@ set routing-instances C10-vs interface ae1.0
 set routing-instances C10-vs route-distinguisher 172.16.0.2:1000
 set routing-instances C10-vs vrf-target target:65000:1000
 set routing-instances C10-vs protocols evpn extended-vlan-list 1001-1002
+set routing-instances C10-vs protocols evpn duplicate-mac-detection detection-threshold 3
+set routing-instances C10-vs protocols evpn duplicate-mac-detection detection-window 60
+set routing-instances C10-vs protocols evpn duplicate-mac-detection auto-recovery-time 5
 set routing-instances C10-vs bridge-domains bd1001 vlan-id 1001
 set routing-instances C10-vs bridge-domains bd1002 vlan-id 1002
 ```
@@ -294,6 +359,9 @@ set routing-instances C10-vs interface ae1.0
 set routing-instances C10-vs route-distinguisher 172.16.0.7:1000
 set routing-instances C10-vs vrf-target target:65000:1000
 set routing-instances C10-vs protocols evpn extended-vlan-list 1001-1002
+set routing-instances C10-vs protocols evpn duplicate-mac-detection detection-threshold 3
+set routing-instances C10-vs protocols evpn duplicate-mac-detection detection-window 60
+set routing-instances C10-vs protocols evpn duplicate-mac-detection auto-recovery-time 5
 set routing-instances C10-vs bridge-domains bd1001 vlan-id 1001
 set routing-instances C10-vs bridge-domains bd1002 vlan-id 1002
 ```

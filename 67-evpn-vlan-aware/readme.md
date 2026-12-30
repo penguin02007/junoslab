@@ -63,6 +63,10 @@ The CEs are preconfigured, and you must not change them: the PEs have to accept 
    - Which routes does vR7 withdraw, and which ones does it keep? Why?
    - Re-enable the link and check that the segment returns to its previous state.
 
+8. Protect `C10-vs` against MAC address flapping. On every PE, a MAC address that moves between sites 3 times within 60 seconds must be suppressed, and released automatically after 5 minutes.
+   - No MAC address may be suppressed while the lab runs normally.
+   - Does the protection have to be configured for each VLAN? Why doesn't vCE10-1 trigger it, although its MAC is learned in two VLANs and through two PEs? (Not graded.)
+
 > [!Verification]
 ```
 show ospf neighbor
@@ -72,6 +76,7 @@ show evpn instance C10-vs extensive
 show evpn database instance C10-vs
 show bridge mac-table instance C10-vs
 show route table bgp.evpn.0
+show evpn database state duplicate
 ```
 
 > [!Tips]
@@ -97,9 +102,14 @@ show route table bgp.evpn.0
 > - The second field of a Type 1, 2 or 3 route is the Ethernet tag. In a Type 1 route, the ESI comes first, shown in short form.
 > - The default designated forwarder election uses a VLAN ID of the segment.
 
+> **Task 8 - MAC flapping**
+> - EVPN tracks moves with the MAC mobility sequence number in Type 2 routes. The suppression settings belong to the instance's `protocols evpn`.
+> - Check the units of each timer: they aren't all in seconds.
+> - Compare the Ethernet tags and the ESI of the routes for vCE10-1's MAC.
+
 # Grading
 
-`grade.py` checks Tasks 1 to 6 with show and ping commands only. Run it on the netlab host with the lab's multilab ID:
+`grade.py` checks Tasks 1 to 6 and Task 8 with show and ping commands only. Run it on the netlab host with the lab's multilab ID:
 
 ```
 python3 grade.py --id <lab id>             # all tasks
@@ -107,4 +117,4 @@ python3 grade.py --id <lab id> --task 3 5  # selected tasks
 python3 grade.py --id <lab id> -v          # include device output for failed checks
 ```
 
-Task 7 and the explanations asked for in Tasks 5 and 6 are not graded. Run the grader with all links enabled.
+Task 7 and the explanations asked for in Tasks 5, 6 and 8 are not graded. Task 8 is graded on its configuration and on no MAC being suppressed: the grader doesn't trigger a flap. Run the grader with all links enabled.
