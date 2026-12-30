@@ -1,12 +1,10 @@
 ---
-# EVPN Type 5 routes and Internet access through a CGNAT, on top of a preconfigured EVPN Layer 2 service.
-# Core from ldp-vpls-multihoming/topology.yml: IS-IS + LDP + iBGP (vrr = RR). PEs: vr1, vr2, vr7, vr8.
-# Customer C7: site 1 (vce7-1) is dual-homed to vr1 and vr8, site 2 (vce7-2) to vr2 and vr7.
-# The CEs are preconfigured (ce-lag.j2): an LACP bundle ae0 over both uplinks, one tagged VLAN unit.
-# cgnat (vSRX) hangs off vr7 and leads to inet, which owns 192.0.2.1.
-# Preconfigured (evpn-l2.j2): EVPN signaling, the ESI-LAG sites, the VLAN-based instance C7-evpn and
-# the anycast gateway irb.700. cgnat is preconfigured too (cgnat.j2): zones, static routes and
-# source NAT to 203.0.113.12. The VRF C7-l3 and vr7's link to cgnat are left for the tasks.
+# LDP-signaled VPLS lab (RFC 4762), derived from inter-as/topology.yml
+# Core: IS-IS + LDP + iBGP (vrr = RR). PEs: vr1, vr2, vr7, vr8.
+# Customer sites: vce2-1 (S1, vr1), vce2-2 (S2, vr2), vce2-5 (S3, vr7) and vce3-1 (S4, vr8), single-homed
+#   and untagged, all in 10.10.10.0/24.
+# The CEs are preconfigured (addresses below, no template) and must not be changed. The PE attachment
+# circuits, the VPLS instance, the flood filter and the MAC limits are left for the tasks.
 provider: clab
 defaults.device: vjunos-router
 bgp.as: 65000
@@ -17,7 +15,6 @@ nodes:
     id: 10
     mgmt.ifname: fxp0
     module: [ vlan, isis, mpls, bgp ]
-    config: [ evpn-l2 ]
     bgp.rr: true
     vlans:
       vr10_to_vr1:
@@ -30,7 +27,6 @@ nodes:
     id: 1
     mgmt.ifname: fxp0
     module: [ vlan, isis, mpls, bgp ]
-    config: [ evpn-l2 ]
     vlans:
       vr10_to_vr1:
         ipv4: 172.20.0.64/31
@@ -42,7 +38,6 @@ nodes:
     id: 2
     mgmt.ifname: fxp0
     module: [ vlan, isis, mpls, bgp ]
-    config: [ evpn-l2 ]
     vlans:
       vr10_to_vr2:
         ipv4: 172.20.0.66/31
@@ -54,7 +49,6 @@ nodes:
     id: 7
     mgmt.ifname: fxp0
     module: [ vlan, isis, mpls, bgp ]
-    config: [ evpn-l2 ]
     vlans:
       vr2_to_vr7:
         ipv4: 172.20.0.5/31
@@ -66,7 +60,6 @@ nodes:
     id: 8
     mgmt.ifname: fxp0
     module: [ vlan, isis, mpls, bgp ]
-    config: [ evpn-l2 ]
     vlans:
       vr8_to_vr1:
         ipv4: 172.20.0.17/31
@@ -74,29 +67,18 @@ nodes:
         ipv4: 172.20.0.36/31
     loopback:
       ipv4: 172.16.0.8/32
-  # Customer C7 CEs: no routing modules, LAG and VLAN unit from ce-lag.j2
-  vce7-1:
-    id: 71
+  vce2-1:
+    id: 121
     mgmt.ifname: fxp0
-    config: [ ce-lag ]
-  vce7-2:
-    id: 72
+  vce2-2:
+    id: 122
     mgmt.ifname: fxp0
-    config: [ ce-lag ]
-  # CGNAT: vSRX, preconfigured by cgnat.j2. Task 7 only configures vr7.
-  cgnat:
-    id: 20
-    device: vsrx
+  vce2-5:
+    id: 125
     mgmt.ifname: fxp0
-    config: [ cgnat ]
-  # Internet host: owns 192.0.2.1, returns NAT traffic to cgnat
-  inet:
-    id: 30
-    device: linux
-    module: [ routing ]
-    routing.static:
-    - ipv4: 203.0.113.0/24
-      nexthop.node: cgnat
+  vce3-1:
+    id: 131
+    mgmt.ifname: fxp0
 
 # Core links
 vlans:
@@ -167,62 +149,39 @@ links:
       ifindex: 9
       name: vR10->vR2
       vlan.trunk: [ vr10_to_vr2 ]
-  # PE-CE attachment circuits: unaddressed. Each CE bundles its two uplinks into ae0 (LACP).
-  # Site 1: vce7-1 ge-0/0/5 to vr1, ge-0/0/6 to vr8
+  # PE-CE attachment circuits: untagged, CE addressed in 10.10.10.0/24, PE side L2 only
   - vr1:
       ifindex: 5
-      name: vr1->vce7-1
+      name: vr1->vce2-1
       ipv4: False
-    vce7-1:
+    vce2-1:
       ifindex: 5
-      name: vce7-1->vr1
-      ipv4: False
-  - vr8:
-      ifindex: 5
-      name: vr8->vce7-1
-      ipv4: False
-    vce7-1:
-      ifindex: 6
-      name: vce7-1->vr8
-      ipv4: False
-  # Site 2: vce7-2 ge-0/0/5 to vr2, ge-0/0/6 to vr7
+      name: vce2-1->vr1
+      ipv4: 10.10.10.21/24
   - vr2:
       ifindex: 5
-      name: vr2->vce7-2
+      name: vr2->vce2-2
       ipv4: False
-    vce7-2:
+    vce2-2:
       ifindex: 5
-      name: vce7-2->vr2
-      ipv4: False
+      name: vce2-2->vr2
+      ipv4: 10.10.10.22/24
   - vr7:
       ifindex: 5
-      name: vr7->vce7-2
+      name: vr7->vce2-5
       ipv4: False
-    vce7-2:
-      ifindex: 6
-      name: vce7-2->vr7
+    vce2-5:
+      ifindex: 5
+      name: vce2-5->vr7
+      ipv4: 10.10.10.25/24
+  - vr8:
+      ifindex: 5
+      name: vr8->vce3-1
       ipv4: False
-  # vr7 - cgnat: vr7 side goes into the C7 VRF in task 7 (172.20.20.0/31), cgnat side preconfigured
-  - vr7:
-      ifindex: 6
-      name: vr7->cgnat
-      ipv4: False
-    cgnat:
-      ifindex: 0
-      name: cgnat->vr7
-      ipv4: 172.20.20.1/31
-    prefix:
-      ipv4: 172.20.20.0/31
-  # cgnat - inet: the "Internet"
-  - cgnat:
-      ifindex: 1
-      name: cgnat->inet
-      ipv4: 192.0.2.254/24
-    inet:
-      name: inet->cgnat
-      ipv4: 192.0.2.1/24
-    prefix:
-      ipv4: 192.0.2.0/24
+    vce3-1:
+      ifindex: 5
+      name: vce3-1->vr8
+      ipv4: 10.10.10.31/24
 
 addressing:
   loopback:

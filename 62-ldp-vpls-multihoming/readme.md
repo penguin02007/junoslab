@@ -1,8 +1,8 @@
-# LDP-Signaled VPLS with Dual-Homed Site
+# LDP-Signaled VPLS with a Dual-Homed Site
 
 # Diagram
 
-![LDP-signaled VPLS with a dual-homed site lab topology](ldp-vpls-multihoming.png)
+![LDP-signaled VPLS with a dual-homed site lab topology](62-ldp-vpls-multihoming.png)
 
 | PE  | PE interface | CE     | Site | CE interface |
 |-----|--------------|--------|------|--------------|
@@ -16,7 +16,7 @@
 | 700  | 10.6.70.0/24   | .1         | .2 (irb.700)     | .3         |
 | 701  | 10.6.71.0/24   | .1         | .2 (irb.701)     | .3         |
 
-The lab runs IS-IS, LDP and iBGP (AS 65000) in the core, with vRR reflecting routes to the PEs. vRR is transit only. The CEs start with tagged units for VLANs 700 and 701 (from `ce-vlans.j2`). vCE6-2 bridges both of its uplinks in each VLAN, like a customer switch with two uplinks, and has its addresses on IRB interfaces.
+The lab runs IS-IS, LDP and iBGP (AS 65000) in the core, with vRR reflecting routes to the PEs. vRR is transit only. The CEs are preconfigured with tagged units for VLANs 700 and 701 (from `ce-vlans.j2`). Don't change the CEs. vCE6-2 bridges both of its uplinks in each VLAN, like a customer switch with two uplinks, and has its addresses on IRB interfaces.
 
 # Tasks
 
@@ -78,3 +78,15 @@ show route forwarding-table family vpls
 > **Task 6 - MAC limits**
 > - There is a limit for the whole instance and one per interface, and the per-interface limit can't be larger than the instance table.
 > - By default, frames from unknown source MACs are flooded once the table is full.
+
+# Grading
+
+`grade.py` checks Tasks 1 to 4 and Task 6 with show and ping commands only. Run it on the netlab host with the lab's multilab ID:
+
+```
+python3 grade.py --id <lab id>             # all tasks
+python3 grade.py --id <lab id> --task 3 4  # selected tasks
+python3 grade.py --id <lab id> -v          # include device output for failed checks
+```
+
+Task 5 (redundancy test) and the explanations asked for in Task 4 are not graded. `revert-time` is graded on its configuration. Run the grader with vR7 in service, at least a minute after any redundancy test.

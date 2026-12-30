@@ -1,8 +1,10 @@
 ---
-# LDP-signaled VPLS with a dual-homed site, derived from 60-ldp-l2circuit/topology.yml
-# Core: IS-IS + LDP + iBGP (vrr = RR). PEs: vr1, vr2, vr7, vr8. vrr is transit only.
-# Customer C6: three sites on VLANs 700 and 701. Site S2 (vce6-2) is dual-homed to vr7 and vr8.
+# BGP-signaled VPLS (RFC 4761) with a multihomed site, derived from 62-ldp-vpls-multihoming/topology.yml
+# Core: IS-IS + LDP + iBGP (vrr = RR). PEs: vr1, vr2, vr7, vr8. vrr reflects l2vpn signaling routes.
+# Customer C5: three sites on VLANs 600 and 601. Site S2 (vce5-2) is multihomed to vr7 and vr8.
 # PE-side attachment circuits are left unconfigured; CE VLAN units come from ce-vlans.j2.
+# The CEs are preconfigured (ce-vlans.j2) and must not be changed. The PE attachment circuits, the
+# l2vpn address family and the VPLS instance are left for the tasks.
 provider: clab
 defaults.device: vjunos-router
 bgp.as: 65000
@@ -65,17 +67,17 @@ nodes:
         ipv4: 172.20.0.36/31
     loopback:
       ipv4: 172.16.0.8/32
-  # Customer C6 CEs: no routing modules, tagged VLAN units from ce-vlans.j2
-  vce6-1:
-    id: 61
+  # Customer C5 CEs: no routing modules, tagged VLAN units from ce-vlans.j2
+  vce5-1:
+    id: 51
     mgmt.ifname: fxp0
     config: [ ce-vlans ]
-  vce6-2:
-    id: 62
+  vce5-2:
+    id: 52
     mgmt.ifname: fxp0
     config: [ ce-vlans ]
-  vce6-3:
-    id: 63
+  vce5-3:
+    id: 53
     mgmt.ifname: fxp0
     config: [ ce-vlans ]
 
@@ -148,40 +150,40 @@ links:
       ifindex: 9
       name: vR10->vR2
       vlan.trunk: [ vr10_to_vr2 ]
-  # PE-CE attachment circuits: tagged (VLAN 700, 701), no addressing on either side.
+  # PE-CE attachment circuits: tagged (VLAN 600, 601), no addressing on either side.
   # CE VLAN units, bridge domains and addresses are added by ce-vlans.j2.
   - vr1:
       ifindex: 5
-      name: vr1->vce6-1
+      name: vr1->vce5-1
       ipv4: False
-    vce6-1:
+    vce5-1:
       ifindex: 5
-      name: vce6-1->vr1
+      name: vce5-1->vr1
       ipv4: False
   - vr2:
       ifindex: 5
-      name: vr2->vce6-3
+      name: vr2->vce5-3
       ipv4: False
-    vce6-3:
+    vce5-3:
       ifindex: 5
-      name: vce6-3->vr2
+      name: vce5-3->vr2
       ipv4: False
-  # Site S2 is dual-homed: ge-0/0/5 to vr7 (primary), ge-0/0/6 to vr8 (backup)
+  # Site S2 is dual-homed: ge-0/0/5 to vr7 (primary), ge-0/0/6 to vr8 (backup), chosen by BGP site-preference
   - vr7:
       ifindex: 5
-      name: vr7->vce6-2
+      name: vr7->vce5-2
       ipv4: False
-    vce6-2:
+    vce5-2:
       ifindex: 5
-      name: vce6-2->vr7
+      name: vce5-2->vr7
       ipv4: False
   - vr8:
       ifindex: 5
-      name: vr8->vce6-2
+      name: vr8->vce5-2
       ipv4: False
-    vce6-2:
+    vce5-2:
       ifindex: 6
-      name: vce6-2->vr8
+      name: vce5-2->vr8
       ipv4: False
 
 addressing:

@@ -2,7 +2,7 @@
 
 # Diagram
 
-![EVPN Type 5 routes and CGNAT lab topology](evpn-cgnat.png)
+![EVPN Type 5 routes and CGNAT lab topology](64-evpn-cgnat.png)
 
 | PE  | PE interface | CE     | Site | CE interface | CE VLAN |
 |-----|--------------|--------|------|--------------|---------|
@@ -22,7 +22,7 @@
 | inet   | eth1             | 192.0.2.1/24     | Internet host                           |
 | CGNAT  | NAT pool         | 203.0.113.12/32  | public address for C7                   |
 
-The lab runs IS-IS, LDP and iBGP (AS 65000) in the core, with vRR reflecting routes to the PEs. The CEs are preconfigured: each bundles both uplinks into `ae0` with LACP, has one tagged unit, and uses 10.7.0.254 as its default gateway.
+The lab runs IS-IS, LDP and iBGP (AS 65000) in the core, with vRR reflecting routes to the PEs. The CEs are preconfigured: each bundles both uplinks into `ae0` with LACP, has one tagged unit, and uses 10.7.0.254 as its default gateway. Don't change the CEs.
 
 The EVPN Layer 2 service for C7 is preconfigured too, so this lab starts at Layer 3:
 - The iBGP sessions carry EVPN routes.
@@ -31,9 +31,6 @@ The EVPN Layer 2 service for C7 is preconfigured too, so this lab starts at Laye
 - `irb.700` is an anycast gateway: 10.7.0.254/24 with MAC `00:00:5e:00:07:00` on all four PEs.
 
 CGNAT is a preconfigured vSRX: it routes the Internet through 192.0.2.1 and 10.7.0.0/24 back to vR7, and translates C7 traffic to 203.0.113.12. Don't change its configuration. inet already routes 203.0.113.0/24 back to CGNAT.
-
-> [!IMPORTANT]
-> Netlab must have vSRX container image (`netlab show images | grep vsrx`), see https://containerlab.dev/manual/kinds/vr-vsrx/.
 
 # Tasks
 
@@ -46,6 +43,9 @@ CGNAT is a preconfigured vSRX: it routes the Internet through 192.0.2.1 and 10.7
    - Which of them does each PE advertise as Type 5 routes? Compare a Type 5 route with a Type 2 route for the same CE.
 
 4. Configure a single static route so that C7 reaches the Internet through vR7 and CGNAT, which translates C7 traffic to 203.0.113.12/32. Use 172.20.20.0/31 on vR7's link to CGNAT. vCE7-1 and vCE7-2 must be able to ping 192.0.2.1.
+
+> [!IMPORTANT]
+> Netlab must have vSRX container image (`netlab show images | grep vsrx`), see https://containerlab.dev/manual/kinds/vr-vsrx/.
 
 > [!Verification]
 ```
@@ -77,7 +77,7 @@ show security flow session destination-prefix 192.0.2.1
 
 # Grading
 
-`grade.py` checks every task against `answer.md` with show and ping commands only. Run it on the netlab host with the lab's multilab ID:
+`grade.py` checks Tasks 1 to 4 with show and ping commands only. Run it on the netlab host with the lab's multilab ID:
 
 ```
 python3 grade.py --id <lab id>             # all tasks

@@ -2,7 +2,7 @@
 
 # Diagram
 
-![BGP-signaled VPLS with a multihomed site lab topology](bgp-vpls.png)
+![BGP-signaled VPLS with a multihomed site lab topology](63-bgp-vpls.png)
 
 | PE  | PE interface | CE     | Site | CE interface |
 |-----|--------------|--------|------|--------------|
@@ -16,7 +16,7 @@
 | 600  | 10.5.60.0/24   | .1         | .2 (irb.600)     | .3         |
 | 601  | 10.5.61.0/24   | .1         | .2 (irb.601)     | .3         |
 
-The lab runs IS-IS, LDP and iBGP (AS 65000) in the core, with vRR reflecting routes to the PEs. The CEs start with tagged units for VLANs 600 and 601. vCE5-2 bridges both of its uplinks in each VLAN and has its addresses on IRB interfaces.
+The lab runs IS-IS, LDP and iBGP (AS 65000) in the core, with vRR reflecting routes to the PEs. The CEs are preconfigured with tagged units for VLANs 600 and 601 (from `ce-vlans.j2`). Don't change the CEs. vCE5-2 bridges both of its uplinks in each VLAN and has its addresses on IRB interfaces.
 
 # Tasks
 
@@ -65,12 +65,12 @@ show route forwarding-table family vpls
 > - The CE side is already tagged. Check which VLAN IDs it uses (`show interfaces terse` on the CE).
 
 > **Task 3 - BGP**
-> - Check how does address set: at group, or  neighbor level? A family set at a more specific level replaces all families from the level above.
+> - Check where the address families are set: at group or at neighbor level? A family set at a more specific level replaces all families from the level above.
 > - Adding a family resets the BGP session. Compare the NLRI lines of `show bgp neighbor` on both ends.
 
 > **Task 4 - VPLS**
 > - BGP VPLS has autodiscovery. The route target decides which PEs join the instance, and there is no neighbor list.
-> - Each PE needs site with an ID. Think about what ID tells the other PEs, and what should happen when two PEs announce the same one.
+> - Each PE needs a site with an ID. Think about what the ID tells the other PEs, and what should happen when two PEs announce the same one.
 > - A site can be marked as multihomed and given a preference. Which BGP attribute carries that preference?
 > - Keep per-VLAN learning from LDP VPLS lab. Without it, vCE5-2 bridges both uplinks and loops a frame between VLAN 600 and 601 units on a PE.
 
@@ -82,5 +82,17 @@ show route forwarding-table family vpls
 > - Ping from vCE5-1 to vCE5-2 during the test, and watch `show vpls connections` on vR8 and vR1.
 
 > **Task 7 - MAC limits**
-> - There is mac limit for whole instance and one per-interface, per-interface limit can't be larger than the instance table.
+> - There is a MAC limit for the whole instance and one per interface. The per-interface limit can't be larger than the instance table.
 > - By default, frames from unknown source MACs are flooded once the table is full.
+
+# Grading
+
+`grade.py` checks Tasks 1 to 5 and Task 7 with show and ping commands only. Run it on the netlab host with the lab's multilab ID:
+
+```
+python3 grade.py --id <lab id>             # all tasks
+python3 grade.py --id <lab id> --task 4 5  # selected tasks
+python3 grade.py --id <lab id> -v          # include device output for failed checks
+```
+
+Task 6 (redundancy test) and the explanations asked for in Task 5 are not graded. Run the grader with vR7 in service.

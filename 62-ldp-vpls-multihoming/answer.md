@@ -7,6 +7,9 @@
 | vR7 | 172.16.0.7 | ge-0/0/5       | S2 primary | 172.16.0.1, 172.16.0.2                                |
 | vR8 | 172.16.0.8 | ge-0/0/5       | S2 backup  | 172.16.0.1, 172.16.0.2                                |
 
+> [!NOTE]
+> `vr1-end.conf`, `vr2-end.conf`, `vr7-end.conf` and `vr8-end.conf` are the final configurations pulled from a lab running vJunos-router 23.4R2-S2.1 (added to the repo on 2026-12-10). `grade.py` hasn't been run on a live lab yet. Labels, MACs and timers will differ in your lab.
+
 ## Task 1: Verify underlay
 
 ```
@@ -247,6 +250,7 @@ The count stays well under 100 (one MAC per CE per VLAN), so all pings from Task
 
 ```
 # vR1
+delete interfaces ge-0/0/5
 set interfaces ge-0/0/5 flexible-vlan-tagging
 set interfaces ge-0/0/5 encapsulation flexible-ethernet-services
 set interfaces ge-0/0/5 unit 700 encapsulation vlan-vpls
@@ -271,6 +275,7 @@ set routing-instances C6-vpls protocols vpls neighbor 172.16.0.7 revert-time 60
 
 ```
 # vR2
+delete interfaces ge-0/0/5
 set interfaces ge-0/0/5 flexible-vlan-tagging
 set interfaces ge-0/0/5 encapsulation flexible-ethernet-services
 set interfaces ge-0/0/5 unit 700 encapsulation vlan-vpls
@@ -295,6 +300,7 @@ set routing-instances C6-vpls protocols vpls neighbor 172.16.0.7 revert-time 60
 
 ```
 # vR7
+delete interfaces ge-0/0/5
 set interfaces ge-0/0/5 flexible-vlan-tagging
 set interfaces ge-0/0/5 encapsulation flexible-ethernet-services
 set interfaces ge-0/0/5 unit 700 encapsulation vlan-vpls
@@ -318,6 +324,7 @@ set routing-instances C6-vpls protocols vpls neighbor 172.16.0.2
 
 ```
 # vR8
+delete interfaces ge-0/0/5
 set interfaces ge-0/0/5 flexible-vlan-tagging
 set interfaces ge-0/0/5 encapsulation flexible-ethernet-services
 set interfaces ge-0/0/5 unit 700 encapsulation vlan-vpls

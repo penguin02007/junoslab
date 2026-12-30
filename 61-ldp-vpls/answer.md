@@ -7,6 +7,11 @@
 | vR7 | 172.16.0.7  | ge-0/0/5.0     | vCE2-5 | 10.10.10.25/24 | 172.16.0.1, 172.16.0.2, 172.16.0.8 |
 | vR8 | 172.16.0.8  | ge-0/0/5.0     | vCE3-1 | 10.10.10.31/24 | 172.16.0.1, 172.16.0.2, 172.16.0.7 |
 
+The filter and policer names, and the raised table size of 100, are examples: any filter and policer name works, and any size above 16.
+
+> [!NOTE]
+> There is no validation record for this key yet, and `grade.py` hasn't been run on a live lab. Labels, MACs and timers will differ in your lab.
+
 ## Task 1: Verify underlay
 
 * Every core link should have an IS-IS adjacency.
@@ -92,7 +97,7 @@ set routing-instances blue-vpls protocols vpls neighbor 172.16.0.2
 set routing-instances blue-vpls protocols vpls neighbor 172.16.0.7
 ```
 
-> The workbook's LDP VPLS example also sets `vlan-id all` and `protocols vpls encapsulation-type ethernet-vlan`. Those are for **tagged** (`vlan-vpls`) attachment circuits. This lab's attachment circuits are untagged (`ethernet-vpls`), so neither is needed and the encapsulation type stays at its default, `ethernet`.
+> `vlan-id all` and `protocols vpls encapsulation-type ethernet-vlan` are for **tagged** (`vlan-vpls`) attachment circuits, as in the `62-ldp-vpls-multihoming` lab. This lab's attachment circuits are untagged (`ethernet-vpls`), so neither is needed and the encapsulation type stays at its default, `ethernet`.
 
 ### Verification - any PE
 
@@ -194,7 +199,7 @@ show vpls mac-table instance blue-vpls
 show vpls mac-table instance blue-vpls count
 ```
 
-**Which CE loses connectivity, and why:** none. The VPLS domain has only four MACs, one per CE, and vR8 learns all four: vCE3-1 locally on `ge-0/0/5.0`, and the other three over their `lsi` pseudowires. Four entries are well under the 16-entry limit, so no source MAC is dropped and every CE can still ping every other CE.
+**Does any CE lose connectivity?** No. The VPLS domain has only four MACs, one per CE, and vR8 learns all four: vCE3-1 locally on `ge-0/0/5.0`, and the other three over their `lsi` pseudowires. Four entries are well under the 16-entry limit, so no source MAC is dropped and every CE can still ping every other CE.
 
 The table would only fill once vR8 sees more than 16 source MACs, for example a switch with many hosts behind one CE. With `packet-action drop`, vR8 would then drop frames from each new source MAC instead of learning it and flooding the frames. Hosts already in the table would keep working; new ones would lose connectivity through vR8.
 
@@ -227,28 +232,75 @@ show vpls mac-table instance blue-vpls count
 * `interface-mac-limit` is raised with the table, to the same value, so no single interface is limited below the table size. `packet-action drop` from 4.1 stays in place.
 * All CEs can ping each other again (repeat the Task 2 CE pings).
 
-## Final vR8 `blue-vpls` configuration
+## Final configuration
 
 ```
+# vR1
+delete interfaces ge-0/0/5 unit 0
 set interfaces ge-0/0/5 encapsulation ethernet-vpls
 set interfaces ge-0/0/5 unit 0 family vpls
 set protocols ldp interface lo0.0
+set routing-instances blue-vpls instance-type vpls
+set routing-instances blue-vpls interface ge-0/0/5.0
+set routing-instances blue-vpls protocols vpls vpls-id 100
+set routing-instances blue-vpls protocols vpls no-tunnel-services
+set routing-instances blue-vpls protocols vpls neighbor 172.16.0.2
+set routing-instances blue-vpls protocols vpls neighbor 172.16.0.7
+set routing-instances blue-vpls protocols vpls neighbor 172.16.0.8
+```
+
+```
+# vR2
+delete interfaces ge-0/0/5 unit 0
+set interfaces ge-0/0/5 encapsulation ethernet-vpls
+set interfaces ge-0/0/5 unit 0 family vpls
+set protocols ldp interface lo0.0
+set routing-instances blue-vpls instance-type vpls
+set routing-instances blue-vpls interface ge-0/0/5.0
+set routing-instances blue-vpls protocols vpls vpls-id 100
+set routing-instances blue-vpls protocols vpls no-tunnel-services
+set routing-instances blue-vpls protocols vpls neighbor 172.16.0.1
+set routing-instances blue-vpls protocols vpls neighbor 172.16.0.7
+set routing-instances blue-vpls protocols vpls neighbor 172.16.0.8
+```
+
+```
+# vR7
+delete interfaces ge-0/0/5 unit 0
+set interfaces ge-0/0/5 encapsulation ethernet-vpls
+set interfaces ge-0/0/5 unit 0 family vpls
+set protocols ldp interface lo0.0
+set routing-instances blue-vpls instance-type vpls
+set routing-instances blue-vpls interface ge-0/0/5.0
+set routing-instances blue-vpls protocols vpls vpls-id 100
+set routing-instances blue-vpls protocols vpls no-tunnel-services
+set routing-instances blue-vpls protocols vpls neighbor 172.16.0.1
+set routing-instances blue-vpls protocols vpls neighbor 172.16.0.2
+set routing-instances blue-vpls protocols vpls neighbor 172.16.0.8
+```
+
+```
+# vR8
+delete interfaces ge-0/0/5 unit 0
+set interfaces ge-0/0/5 encapsulation ethernet-vpls
+set interfaces ge-0/0/5 unit 0 family vpls
+set protocols ldp interface lo0.0
+set routing-instances blue-vpls instance-type vpls
+set routing-instances blue-vpls interface ge-0/0/5.0
+set routing-instances blue-vpls protocols vpls vpls-id 100
+set routing-instances blue-vpls protocols vpls no-tunnel-services
+set routing-instances blue-vpls protocols vpls neighbor 172.16.0.1
+set routing-instances blue-vpls protocols vpls neighbor 172.16.0.2
+set routing-instances blue-vpls protocols vpls neighbor 172.16.0.7
 set firewall policer bum-1m if-exceeding bandwidth-limit 1m burst-size-limit 15k
 set firewall policer bum-1m then discard
 set firewall family vpls filter vce3-1-bum term vce3-1 from interface ge-0/0/5.0
 set firewall family vpls filter vce3-1-bum term vce3-1 then policer bum-1m
 set firewall family vpls filter vce3-1-bum term vce3-1 then count vce3-1-bum
 set firewall family vpls filter vce3-1-bum term default then accept
-set routing-instances blue-vpls instance-type vpls
-set routing-instances blue-vpls interface ge-0/0/5.0
 set routing-instances blue-vpls forwarding-options family vpls flood input vce3-1-bum
-set routing-instances blue-vpls protocols vpls vpls-id 100
-set routing-instances blue-vpls protocols vpls no-tunnel-services
 set routing-instances blue-vpls protocols vpls mac-table-size 100
 set routing-instances blue-vpls protocols vpls mac-table-size packet-action drop
 set routing-instances blue-vpls protocols vpls interface-mac-limit 100
 set routing-instances blue-vpls protocols vpls interface ge-0/0/5.0 interface-mac-limit 1 packet-action drop
-set routing-instances blue-vpls protocols vpls neighbor 172.16.0.1
-set routing-instances blue-vpls protocols vpls neighbor 172.16.0.2
-set routing-instances blue-vpls protocols vpls neighbor 172.16.0.7
 ```

@@ -9,6 +9,9 @@
 
 All PEs use route target `target:65000:600`. vRR (172.16.0.10) is the route reflector and has no VPLS instance.
 
+> [!NOTE]
+> There is no validation record for this key yet, and `grade.py` hasn't been run on a live lab. Labels, MACs and timers will differ in your lab.
+
 ## Task 1: Verify underlay
 
 ```
@@ -19,7 +22,7 @@ ping mpls ldp 172.16.0.7 count 3
 ```
 
 * On vR1, `inet.3` contains `172.16.0.2/32`, `172.16.0.7/32` and `172.16.0.8/32` as `[LDP/9]` routes. The other PEs have the matching routes.
-* vRR also has LDP routes to all four PE loopbacks in `inet.3`. It needs them to resolve  BGP next hops of the VPLS routes it reflects.
+* vRR also has LDP routes to all four PE loopbacks in `inet.3`. It needs them to resolve the BGP next hops of the VPLS routes it reflects.
 
 ## Task 2: Attachment circuits
 
@@ -46,7 +49,7 @@ Each unit shows `vpls` as its protocol family.
 
 ## Task 3: BGP l2vpn signaling
 
-Address families is preconfigured on each neighbor, not on the group. A family configured on a neighbor replaces every family inherited from the group. So `family l2vpn signaling` at group level has no effect on these sessions, and it has to be added next to `family inet unicast` on each neighbor.
+The address families are preconfigured on each neighbor, not on the group. A family configured on a neighbor replaces every family inherited from the group. So `family l2vpn signaling` at group level has no effect on these sessions, and it has to be added next to `family inet unicast` on each neighbor.
 
 ```
 # vR1, vR2, vR7, vR8
@@ -272,6 +275,7 @@ The count stays well under 200 (one MAC per CE per VLAN), so all pings from Task
 
 ```
 # vR1
+delete interfaces ge-0/0/5
 set interfaces ge-0/0/5 flexible-vlan-tagging
 set interfaces ge-0/0/5 encapsulation flexible-ethernet-services
 set interfaces ge-0/0/5 unit 600 encapsulation vlan-vpls
@@ -295,6 +299,7 @@ set routing-instances C5-vpls protocols vpls site S1 site-identifier 1
 
 ```
 # vR2
+delete interfaces ge-0/0/5
 set interfaces ge-0/0/5 flexible-vlan-tagging
 set interfaces ge-0/0/5 encapsulation flexible-ethernet-services
 set interfaces ge-0/0/5 unit 600 encapsulation vlan-vpls
@@ -318,6 +323,7 @@ set routing-instances C5-vpls protocols vpls site S3 site-identifier 3
 
 ```
 # vR7
+delete interfaces ge-0/0/5
 set interfaces ge-0/0/5 flexible-vlan-tagging
 set interfaces ge-0/0/5 encapsulation flexible-ethernet-services
 set interfaces ge-0/0/5 unit 600 encapsulation vlan-vpls
@@ -343,6 +349,7 @@ set routing-instances C5-vpls protocols vpls site S2 site-preference primary
 
 ```
 # vR8
+delete interfaces ge-0/0/5
 set interfaces ge-0/0/5 flexible-vlan-tagging
 set interfaces ge-0/0/5 encapsulation flexible-ethernet-services
 set interfaces ge-0/0/5 unit 600 encapsulation vlan-vpls

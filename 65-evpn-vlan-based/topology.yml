@@ -1,6 +1,6 @@
 ---
 # EVPN-MPLS, VLAN-based service: one VLAN per EVI, Layer 2 only (no IRB, VRF or Internet).
-# Core from ldp-vpls-multihoming/topology.yml: IS-IS + LDP + iBGP (vrr = RR). PEs: vr1, vr2, vr7, vr8.
+# Core from 62-ldp-vpls-multihoming/topology.yml: IS-IS + LDP + iBGP (vrr = RR). PEs: vr1, vr2, vr7, vr8.
 # Customer C8: site 1 (vce8-1) is dual-homed to vr1 and vr8, site 2 (vce8-2) to vr2 and vr7.
 #   The C8 CEs bundle both uplinks into ae0 with LACP. Site 1 uses VLAN 800, site 2 VLAN 801.
 # Customer C9: site 1 (vce9-1) is single-homed to vr1, site 2 (vce9-2) to vr7, VLAN 900 at both sites.

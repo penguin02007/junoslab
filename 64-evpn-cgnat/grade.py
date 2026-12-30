@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Grade the evpn-cgnat lab against answer.md.
+"""Grade the 64-evpn-cgnat lab.
 
 Run on the netlab host, where the lab containers resolve as clab-ml-<id>-<node>:
 
@@ -23,6 +23,7 @@ RR = "172.16.0.10"
 CES = {"vce7-1": "10.7.0.1", "vce7-2": "10.7.0.2"}
 GW = "10.7.0.254"
 INTERNET, NAT_POOL = "192.0.2.1", "203.0.113.12"
+TASKS = [1, 2, 3, 4]
 
 
 class Lab:
@@ -59,6 +60,17 @@ class Lab:
             if ok or "DUP!" in out:
                 break
         return ok, out
+
+
+def active(cfg, pattern):
+    """True if a `set` line matches pattern and no `deactivate` line covers it."""
+    deact = [l[len("deactivate "):] for l in cfg.splitlines() if l.startswith("deactivate ")]
+    for line in cfg.splitlines():
+        if line.startswith("set ") and re.search(pattern, line):
+            path = line[len("set "):]
+            if not any(path == d or path.startswith(d + " ") for d in deact):
+                return True
+    return False
 
 
 class Grader:
@@ -103,13 +115,14 @@ class Grader:
         self.lab.prefetch([(n, "show configuration routing-instances C7-l3 | display set") for n in PES])
         for node, lo in PES.items():
             cfg = self.lab.run(node, "show configuration routing-instances C7-l3 | display set")
+            inst = "^set routing-instances C7-l3"
             checks = {
-                "instance-type vrf": "instance-type vrf" in cfg,
-                "interface irb": "interface irb." in cfg,
-                f"RD {lo}:701": f"route-distinguisher {lo}:701" in cfg,
-                "target:65000:701": "vrf-target target:65000:701" in cfg,
-                "vrf-table-label": "vrf-table-label" in cfg,
-                "ip-prefix-routes": "protocols evpn ip-prefix-routes" in cfg,
+                "instance-type vrf": active(cfg, rf"{inst} instance-type vrf$"),
+                "interface irb": active(cfg, rf"{inst} interface irb\.\d+$"),
+                f"RD {lo}:701": active(cfg, rf"{inst} route-distinguisher {re.escape(lo)}:701$"),
+                "target:65000:701": active(cfg, rf"{inst} vrf-target target:65000:701$"),
+                "vrf-table-label": active(cfg, rf"{inst} vrf-table-label$"),
+                "ip-prefix-routes": active(cfg, rf"{inst} protocols evpn ip-prefix-routes( |$)"),
             }
             bad = [k for k, v in checks.items() if not v]
             self.check(2, not bad, f"{node}: C7-l3 " + ("ok" if not bad else "missing " + ", ".join(bad)), cfg)
@@ -129,11 +142,12 @@ class Grader:
         print("\nTask 4: Internet through CGNAT")
         cfg = self.config("vr7", "routing-instances C7-l3")
         statics = re.findall(r"routing-options static route (\S+) next-hop (\S+)", cfg)
+        statics = [r for r in statics if active(cfg, rf"static route {re.escape(r[0])} next-hop {re.escape(r[1])}$")]
         self.check(4, statics == [("0.0.0.0/0", "172.20.20.1")],
                    f"vr7: single static route in C7-l3 ({', '.join(' via '.join(r) for r in statics) or 'none'})", cfg)
-        self.check(4, "interface ge-0/0/6.0" in cfg, "vr7: ge-0/0/6.0 in C7-l3", cfg)
+        self.check(4, active(cfg, r"^set routing-instances C7-l3 interface ge-0/0/6\.0$"), "vr7: ge-0/0/6.0 in C7-l3", cfg)
         master = self.config("vr7", "routing-options static")
-        self.check(4, "0.0.0.0/0" not in master, "vr7: no default route in the master instance", master)
+        self.check(4, not active(master, r" static route 0\.0\.0\.0/0 "), "vr7: no default route in the master instance", master)
         out = self.lab.run("vr7", "show route table C7-l3.inet.0 0.0.0.0/0 exact")
         self.check(4, re.search(r"0\.0\.0\.0/0\s+\*\[Static/.*?to 172\.20\.20\.1 via ge-0/0/6\.0", out, re.S),
                    "vr7: default route Static to 172.20.20.1", out)
@@ -175,16 +189,16 @@ class Grader:
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Grade the evpn-cgnat lab against answer.md")
+    ap = argparse.ArgumentParser(description="Grade the 64-evpn-cgnat lab")
     ap.add_argument("--id", required=True, help="netlab multilab ID (containers are clab-ml-<id>-<node>)")
-    ap.add_argument("--task", type=int, nargs="*", choices=range(1, 5), help="tasks to grade (default: all)")
+    ap.add_argument("--task", type=int, nargs="*", choices=TASKS, help="tasks to grade (default: all)")
     ap.add_argument("--user", default="admin")
     ap.add_argument("--password", default="admin@123")
     ap.add_argument("-v", "--verbose", action="store_true", help="show device output for failed checks")
     args = ap.parse_args()
 
     grader = Grader(Lab(args.id, args.user, args.password, args.verbose))
-    for task in args.task or range(1, 5):
+    for task in args.task or TASKS:
         getattr(grader, f"task{task}")()
     sys.exit(0 if grader.summary() else 1)
 
