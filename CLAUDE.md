@@ -103,6 +103,12 @@ Write all lab text in our own words. Workbooks and vendor courseware are not to 
 - Work on a feature branch and open a PR against `main`. Never push to `main`.
 - Get lab files onto the netlab host with git (push the branch, then pull or use a worktree there),
   not scp.
+- Use `~/netlab/junoslab` on the netlab host by default: switch it to the branch and run the lab from
+  there. Before switching, check `netlab status --all`: the branch must not change the folders of labs
+  running from this checkout, because netlab runs each lab from its folder and `netlab down` must run
+  in the directory the lab was started from. Only when that isn't possible, create a worktree
+  (`git worktree add ~/netlab/junoslab-<topic> <branch>`). Remove it with `git worktree remove` once
+  its labs are down and the branch is merged.
 - Run netlab from the venv: `/opt/venvs/networklab_26.9/bin/netlab`. Start labs with
   `netlab up --plugin multilab -s defaults.multilab.id=<n>`, and check `netlab status --all` before
   picking an ID.
