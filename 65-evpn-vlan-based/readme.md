@@ -2,7 +2,7 @@
 
 # Diagram
 
-![EVPN VLAN-based service lab topology](evpn-vlan-based.png)
+![EVPN VLAN-based service lab topology](65-evpn-vlan-based.png)
 
 | PE  | PE interface | CE     | Customer / site | CE interface | CE VLAN |
 |-----|--------------|--------|-----------------|--------------|---------|

@@ -14,7 +14,7 @@ The ESIs, LACP system IDs, `C7-evpn` (`target:65000:700`) and the gateway are pr
 
 ## Preconfiguration
 
-`evpn-l2.j2` configures the EVPN Layer 2 service that the `evpn-vlan-based` lab builds by hand: `family evpn signaling` on every iBGP neighbor, the all-active ESI-LAG `ae0` on each PE, the VLAN-based instance `C7-evpn` with VLAN 900 (site 2's VLAN 901 is translated), and the anycast gateway `irb.700`, 10.7.0.254/24 with MAC `00:00:5e:00:07:00` on all four PEs.
+`evpn-l2.j2` configures the EVPN Layer 2 service that the `65-evpn-vlan-based` lab builds by hand: `family evpn signaling` on every iBGP neighbor, the all-active ESI-LAG `ae0` on each PE, the VLAN-based instance `C7-evpn` with VLAN 900 (site 2's VLAN 901 is translated), and the anycast gateway `irb.700`, 10.7.0.254/24 with MAC `00:00:5e:00:07:00` on all four PEs.
 
 ## Task 1: Verify the starting point
 

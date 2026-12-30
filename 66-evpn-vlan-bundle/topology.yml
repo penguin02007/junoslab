@@ -1,10 +1,9 @@
 ---
-# EVPN-MPLS, VLAN-aware bundle service: one EVPN instance, one bridge domain per VLAN.
-# Core as in evpn-vlan-based, with OSPF instead of IS-IS: OSPF area 0 + LDP + iBGP (vrr = RR). PEs: vr1, vr2, vr7, vr8.
-# Customer C10, VLANs 1001 and 1002. Every C10 CE bundles its two uplinks into ae0 with LACP.
-#   Site 1: vce10-1 is dual-homed to vr1 and vr8, VLAN 1001 untagged (native) and VLAN 1002 tagged.
-#   vce10-1 and vce10-2a have customer loopbacks routed over VLAN 1001.
-#   Site 2 is untagged: vce10-2a (VLAN 1001) and vce10-2b (VLAN 1002) are each dual-homed to vr2 and vr7.
+# EVPN-MPLS, port-based VLAN bundle service: every frame on the port, tagged or not, in one bridge domain.
+# Core as in 65-evpn-vlan-based, with OSPF instead of IS-IS: OSPF area 0 + LDP + iBGP (vrr = RR). PEs: vr1, vr2, vr7, vr8.
+# Customer C11: site 1 (vce11-1) is dual-homed to vr1 and vr8, site 2 (vce11-2) to vr2 and vr7.
+#   Both CEs bundle their two uplinks into ae0 with LACP.
+#   Both sites send VLANs 1101 and 1102 tagged, plus untagged frames on a native VLAN.
 # The CEs are preconfigured (ce.j2). PE attachment circuits and EVPN are left for the tasks.
 provider: clab
 defaults.device: vjunos-router
@@ -69,16 +68,12 @@ nodes:
     loopback:
       ipv4: 172.16.0.8/32
   # Customer CEs: no routing modules, LAG and units from ce.j2
-  vce10-1:
-    id: 101
+  vce11-1:
+    id: 111
     mgmt.ifname: fxp0
     config: [ ce ]
-  vce10-2a:
-    id: 102
-    mgmt.ifname: fxp0
-    config: [ ce ]
-  vce10-2b:
-    id: 103
+  vce11-2:
+    id: 112
     mgmt.ifname: fxp0
     config: [ ce ]
 
@@ -152,57 +147,40 @@ links:
       name: vR10->vR2
       vlan.trunk: [ vr10_to_vr2 ]
 
-  # PE-CE attachment circuits: unaddressed. Each C10 CE bundles ge-0/0/5 and ge-0/0/6 into ae0.
-  # C10 site 1 (tagged): vce10-1 ge-0/0/5 to vr1, ge-0/0/6 to vr8
+  # PE-CE attachment circuits: unaddressed. Each CE bundles ge-0/0/5 and ge-0/0/6 into ae0.
+  # C11 site 1: vce11-1 ge-0/0/5 to vr1, ge-0/0/6 to vr8
   - vr1:
       ifindex: 5
-      name: vr1->vce10-1
+      name: vr1->vce11-1
       ipv4: False
-    vce10-1:
+    vce11-1:
       ifindex: 5
-      name: vce10-1->vr1
+      name: vce11-1->vr1
       ipv4: False
   - vr8:
       ifindex: 5
-      name: vr8->vce10-1
+      name: vr8->vce11-1
       ipv4: False
-    vce10-1:
+    vce11-1:
       ifindex: 6
-      name: vce10-1->vr8
+      name: vce11-1->vr8
       ipv4: False
-  # C10 site 2 (untagged): vce10-2a to vr2 and vr7 ge-0/0/5
+  # C11 site 2: vce11-2 ge-0/0/5 to vr2, ge-0/0/6 to vr7
   - vr2:
       ifindex: 5
-      name: vr2->vce10-2a
+      name: vr2->vce11-2
       ipv4: False
-    vce10-2a:
+    vce11-2:
       ifindex: 5
-      name: vce10-2a->vr2
+      name: vce11-2->vr2
       ipv4: False
   - vr7:
       ifindex: 5
-      name: vr7->vce10-2a
+      name: vr7->vce11-2
       ipv4: False
-    vce10-2a:
+    vce11-2:
       ifindex: 6
-      name: vce10-2a->vr7
-      ipv4: False
-  # C10 site 2 (untagged): vce10-2b to vr2 and vr7 ge-0/0/6
-  - vr2:
-      ifindex: 6
-      name: vr2->vce10-2b
-      ipv4: False
-    vce10-2b:
-      ifindex: 5
-      name: vce10-2b->vr2
-      ipv4: False
-  - vr7:
-      ifindex: 6
-      name: vr7->vce10-2b
-      ipv4: False
-    vce10-2b:
-      ifindex: 6
-      name: vce10-2b->vr7
+      name: vce11-2->vr7
       ipv4: False
 
 addressing:

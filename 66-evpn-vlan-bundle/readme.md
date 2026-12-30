@@ -2,7 +2,7 @@
 
 # Diagram
 
-![EVPN port-based VLAN bundle lab topology](evpn-vlan-bundle.png)
+![EVPN port-based VLAN bundle lab topology](66-evpn-vlan-bundle.png)
 
 | PE  | PE interface | CE      | Site            | CE interface | CE traffic                          |
 |-----|--------------|---------|-----------------|--------------|-------------------------------------|
