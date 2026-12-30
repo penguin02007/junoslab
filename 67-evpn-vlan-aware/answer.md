@@ -11,9 +11,6 @@
 
 `C10-vs` uses `target:65000:1000`. The ESI and LACP system ID values and the LAG and bridge-domain names are examples: any value works if both PEs of a segment use the same one and the three segments differ.
 
-> [!NOTE]
-> Validated on 2026-12-24 with netlab 26.09 and vJunos-router 23.4R2-S2.1: every configuration in this key was committed on a live lab, `grade.py` passed all checks, and the outputs below were observed. Site 1's untagged VLAN 1001 and the CE loopbacks were added and validated on 2026-12-28. Task 8 was added on 2026-12-30 and isn't validated on a live lab yet. Labels, MACs and timers will differ in your lab.
-
 ## Task 1: Verify underlay
 
 ```
