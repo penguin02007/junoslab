@@ -1,0 +1,11 @@
+{# C12 CEs (set format), keyed on inventory_hostname. Untagged on ge-0/0/5, single-homed.
+   The CE loopbacks (10.12.255.<n>/32) are set in topology.yml; the static route reaches the other CE's
+   loopback across the VXLAN service. #}
+{% set ce = {
+  'vce12-1': { 'addr': '10.12.0.1/24', 'peer_lo': '10.12.255.2', 'peer': '10.12.0.2' },
+  'vce12-2': { 'addr': '10.12.0.2/24', 'peer_lo': '10.12.255.1', 'peer': '10.12.0.1' },
+}[inventory_hostname] %}
+delete interfaces ge-0/0/5 unit 0
+set interfaces ge-0/0/5 description "C12, untagged"
+set interfaces ge-0/0/5 unit 0 family inet address {{ ce.addr }}
+set routing-options static route {{ ce.peer_lo }}/32 next-hop {{ ce.peer }}
