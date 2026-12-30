@@ -2,7 +2,7 @@
 
 # Diagram
 
-![EVPN VLAN-aware bundle lab topology](evpn-vlan-aware.png)
+![EVPN VLAN-aware bundle lab topology](67-evpn-vlan-aware.png)
 
 | PE  | PE interface | CE       | Site                       | CE interface | CE traffic           |
 |-----|--------------|----------|----------------------------|--------------|----------------------|

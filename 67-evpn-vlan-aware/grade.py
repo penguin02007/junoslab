@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Grade the evpn-vlan-aware lab.
+"""Grade the 67-evpn-vlan-aware lab.
 
 Run on the netlab host, where the lab containers resolve as clab-ml-<id>-<node>:
 
@@ -288,7 +288,7 @@ class Grader:
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Grade the evpn-vlan-aware lab")
+    ap = argparse.ArgumentParser(description="Grade the 67-evpn-vlan-aware lab")
     ap.add_argument("--id", required=True, help="netlab multilab ID (containers are clab-ml-<id>-<node>)")
     ap.add_argument("--task", type=int, nargs="*", choices=TASKS, help="tasks to grade (default: all)")
     ap.add_argument("--user", default="admin")
