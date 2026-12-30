@@ -1,5 +1,5 @@
 ---
-# LDP-signaled VPLS with a dual-homed site, derived from ldp-l2circuit/topology.yml
+# LDP-signaled VPLS with a dual-homed site, derived from 60-ldp-l2circuit/topology.yml
 # Core: IS-IS + LDP + iBGP (vrr = RR). PEs: vr1, vr2, vr7, vr8. vrr is transit only.
 # Customer C6: three sites on VLANs 700 and 701. Site S2 (vce6-2) is dual-homed to vr7 and vr8.
 # PE-side attachment circuits are left unconfigured; CE VLAN units come from ce-vlans.j2.
