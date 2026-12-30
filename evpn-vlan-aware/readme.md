@@ -34,9 +34,9 @@ The CEs are preconfigured, and you must not change them: the PEs have to accept 
 
 1. Verify the underlay. Every core router must have OSPF adjacencies in state `Full`, and vR1, vR2, vR7 and vR8 must each have an LDP label-switched path to the loopbacks of the other three PEs.
 
-2. Enable iBGP sessions between the PEs and vRR to carry EVPN routes. The existing IPv4 unicast routes must not be affected.
+2. Enable the iBGP sessions between the PEs and vRR to carry EVPN routes. The existing IPv4 unicast routes must not be affected.
 
-3. Configure PE side of the three C10 ethernet segments: vCE10-1 on vR1 and vR8, and vCE10-2a and vCE10-2b each on vR2 and vR7, using the diagram above. Each CE must see one LACP bundle across its two PEs. Both PEs of a segment must forward unicast traffic for it at the same time.
+3. Configure the PE side of the three C10 Ethernet segments: vCE10-1 on vR1 and vR8, and vCE10-2a and vCE10-2b each on vR2 and vR7, using the diagram above. Each CE must see one LACP bundle across its two PEs. Both PEs of a segment must forward unicast traffic for it at the same time.
 
 4. Configure one EVPN instance `C10-vs` that carries VLAN 1001 and VLAN 1002 as separate broadcast domains.
    - vCE10-1 and vCE10-2a both send VLAN 1001 untagged. The PEs must place their untagged frames in VLAN 1001 before forwarding them across EVPN, and VLAN 1001 must exist as a bridge domain in `C10-vs`.
