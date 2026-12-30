@@ -236,6 +236,7 @@ The other way to fix it is the per-circuit `mtu` option on vR1, for example `set
 
 ```
 # vR1
+delete interfaces ge-0/0/5
 set interfaces ge-0/0/5 flexible-vlan-tagging
 set interfaces ge-0/0/5 mtu 9192
 set interfaces ge-0/0/5 encapsulation flexible-ethernet-services
@@ -252,6 +253,7 @@ set protocols l2circuit neighbor 172.16.0.2 interface ge-0/0/5.513 ignore-mtu-mi
 
 ```
 # vR8
+delete interfaces ge-0/0/5
 set interfaces ge-0/0/5 flexible-vlan-tagging
 set interfaces ge-0/0/5 encapsulation flexible-ethernet-services
 set interfaces ge-0/0/5 unit 512 encapsulation vlan-ccc
@@ -266,6 +268,7 @@ set protocols l2circuit neighbor 172.16.0.2 interface ge-0/0/5.514 virtual-circu
 
 ```
 # vR2
+delete interfaces ge-0/0/5
 set interfaces ge-0/0/5 flexible-vlan-tagging
 set interfaces ge-0/0/5 encapsulation flexible-ethernet-services
 set interfaces ge-0/0/5 unit 513 encapsulation vlan-ccc
