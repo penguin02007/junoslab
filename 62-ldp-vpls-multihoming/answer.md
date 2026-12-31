@@ -8,7 +8,7 @@
 | vR8 | 172.16.0.8 | ge-0/0/5       | S2 backup  | 172.16.0.1, 172.16.0.2                                |
 
 > [!NOTE]
-> Validated on 2026-12-31 with netlab 26.09 and vJunos-router 23.4R2-S2.1: on a fresh lab `grade.py` passed 4 of 89 checks; after the final configuration below was pushed, it passed all 89 checks. The Task 6 limit was also tested with traffic. Task 5 (redundancy test) wasn't repeated in this run. Labels, MACs and timers will differ in your lab.
+> Validated on 2026-12-31 with netlab 26.09 and vJunos-router 23.4R2-S2.1: on a fresh lab `grade.py` passed 4 of 89 checks; after the final configuration below was pushed, it passed all 89 checks. Both MAC limits of Task 6 were also tested with 300 source MACs per site. Task 5 (redundancy test) wasn't repeated in this run. Labels, MACs and timers will differ in your lab.
 
 ## Task 1: Verify underlay
 
@@ -281,6 +281,8 @@ show l2-learning interface
 * On vR2, it lists a MAC limit of 200 (the default is 5120).
 * On vR7 and vR8, `show l2-learning interface` lists a MAC limit of 100 and the flag `AD` (packet action drop) for ge-0/0/5.700 and ge-0/0/5.701.
 * The counts stay well under the limits, so all pings from Task 3 still succeed.
+
+In the validation run, with more than 100 MACs in VLAN 700 at vCE6-2 and vR2's table full, vR7 held 100 MACs on ge-0/0/5.700 and vR2 held 200 in total. A new host at S1 could then reach S2 but not S3. A limit takes a moment to act: in a fast burst, some frames above it still get through.
 
 | Symptom | Cause |
 |---|---|

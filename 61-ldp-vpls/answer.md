@@ -10,7 +10,7 @@
 The filter and policer names, and the raised table size of 100, are examples: any filter and policer name works, and any size above 16.
 
 > [!NOTE]
-> Validated on 2026-12-30 with netlab 26.09 and vJunos-router 23.4R2-S2.1: on a fresh lab `grade.py` passed none of the 65 checks (LDP was still converging); after the final configuration below was pushed, it passed all 65 checks. The intermediate steps of Task 4 and the policer under load weren't tested. Labels, MACs and timers will differ in your lab.
+> Validated on 2026-12-31 with netlab 26.09 and vJunos-router 23.4R2-S2.1: on a fresh lab `grade.py` passed none of the 66 checks (LDP was still converging); after the final configuration below was pushed, it passed all 66 checks. MAC aging was also tested. The 16-entry limit of Task 4.1 and the policer under load weren't tested. Labels, MACs and timers will differ in your lab.
 
 ## Task 1: Verify underlay
 

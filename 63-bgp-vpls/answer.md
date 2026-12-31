@@ -10,7 +10,7 @@
 All PEs use route target `target:65000:600`. vRR (172.16.0.10) is the route reflector and has no VPLS instance.
 
 > [!NOTE]
-> There is no validation record for this key yet, and `grade.py` hasn't been run on a live lab. Labels, MACs and timers will differ in your lab.
+> Validated on 2026-12-31 with netlab 26.09 and vJunos-router 23.4R2-S2.1: on a fresh lab `grade.py` passed 9 of 86 checks; after the final configuration below was pushed, it passed all 86 checks. The interface limit of Task 7 was also tested with 140 source MACs. Task 6 (redundancy test) wasn't tested. Labels, MACs and timers will differ in your lab.
 
 ## Task 1: Verify underlay
 
@@ -278,6 +278,8 @@ show l2-learning interface
 * `show l2-learning instance detail` lists a MAC limit of 500 and `mac age: 120000` (milliseconds).
 * `show l2-learning interface` lists a MAC limit of 50 for both units of ge-0/0/5, without the flag `AD` (packet action drop). The `lsi` interfaces of the pseudowires have no limit.
 * The counts stay well under the limits, so all pings from Task 4 still succeed.
+
+In the validation run, vCE5-1's VLAN 600 sent from 140 more MACs. vR1 stopped at 50 on ge-0/0/5.600, but vR2 and vR7 learned all of them over the pseudowire, and a new host at S1 could still ping S2 and S3.
 
 ## Final configuration
 

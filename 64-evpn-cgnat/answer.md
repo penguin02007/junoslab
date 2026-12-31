@@ -10,7 +10,7 @@
 The ESIs, LACP system IDs, `C7-evpn` (`target:65000:700`) and the gateway are preconfigured by `evpn-l2.j2`. The task configuration is `C7-l3` with `target:65000:701`. The gateway is `irb.700`, 10.7.0.254/24 with MAC `00:00:5e:00:07:00` on every PE.
 
 > [!NOTE]
-> Validated on 2026-12-19 with netlab 26.09, vJunos-router 23.4R2-S2.1 and vSRX 25.2: the lab was built with its preconfiguration, every configuration in this key was committed, and the outputs below were observed. `grade.py` was changed on 2026-12-30 (it now ignores deactivated statements) and hasn't been run on a live lab since. Labels, MACs and timers will differ in your lab.
+> Validated on 2026-12-31 with netlab 26.09, vJunos-router 23.4R2-S2.1 and vSRX 25.2: on a fresh lab `grade.py` passed 14 of 56 checks; after the final configuration below was pushed, it passed all 56 checks. The LAG limit of Task 5 was also tested with 100 source MACs. The other outputs below were observed on 2026-12-19. Labels, MACs and timers will differ in your lab.
 
 ## Preconfiguration
 
