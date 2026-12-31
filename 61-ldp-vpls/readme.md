@@ -19,7 +19,7 @@ The lab runs IS-IS, LDP and iBGP (AS 65000) in the core, with vRR reflecting rou
 
 2. Configure an LDP-signaled VPLS (RFC 4762, FEC 128) instance `blue-vpls` with `vpls-id 100` on vR1, vR2, vR7 and vR8. Connect vCE2-1, vCE2-2, vCE2-5 and vCE3-1 with **untagged** attachment circuits. Every CE must be able to ping every other CE in 10.10.10.0/24.
 
-3. Configure a flood filter that polices broadcast, unknown-unicast and multicast (BUM) traffic received from vCE3-1 to 1 Mbps. BUM traffic from the other CEs must not be affected.
+3. Configure a flood filter that polices broadcast, unknown-unicast and multicast (BUM) traffic received from vCE3-1 to 1 Mbps. BUM traffic from the other CEs must not be affected. Match vCE3-1's attachment circuit by its full logical interface name, including the unit.
 
 4. Configure MAC limits on vR8:
    - Limit the `blue-vpls` MAC table to 16 entries and drop frames from new source MACs once the table is full. Find out whether any CE loses connectivity through vR8, and explain why.
@@ -57,6 +57,8 @@ show route forwarding-table family vpls
 > **Task 3 - flood filter**
 > - VPLS has its own firewall family. A filter can be applied to an attachment circuit, or to the instance's **flooded** traffic only. Think about which of those already restricts the filter to BUM traffic, so you don't have to match on the traffic type.
 > - Only BUM traffic from vCE3-1 should be policed. Think about which match condition separates vCE3-1's traffic from what arrives over the pseudowires, and make sure everything else is still accepted.
+> - Include the unit when you match on an interface: `ge-0/0/5.0`, not `ge-0/0/5`. The attachment circuit in the VPLS instance is the logical interface (unit 0), and `ge-0/0/5` is the physical port. This port has only one unit, so the short name can look as if it works. On a port with several units, each unit can be a different customer or service, and only the full name says which one you want to police.
+> - `from interface` is a list. If you add `ge-0/0/5.0` with `set`, an earlier `ge-0/0/5` stays in the term until you delete it. Check with `show configuration firewall | display set`.
 > - To generate broadcasts, run `clear arp` on a CE and ping again, then watch the filter counters on vR8.
 
 > **Task 4 - MAC limits**
@@ -75,4 +77,4 @@ python3 grade.py --id <lab id> --task 3 4  # selected tasks
 python3 grade.py --id <lab id> -v          # include device output for failed checks
 ```
 
-Task 4 is graded on its end state: the raised table size, the drop action, the limit of 1 MAC address on vCE3-1's port and the aging time. The 16-entry limit in between and the explanations are not graded. Task 3 is graded on its configuration: the grader doesn't generate BUM traffic.
+Task 4 is graded on its end state: the raised table size, the drop action, the limit of 1 MAC address on vCE3-1's port and the aging time. The 16-entry limit in between and the explanations are not graded. Task 3 is graded on its configuration: the grader doesn't generate BUM traffic. It looks for `ge-0/0/5.0` in the filter term, so `ge-0/0/5` without the unit fails.
