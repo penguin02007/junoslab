@@ -221,30 +221,42 @@ commit
 * vR7's pseudowires to vR1 and vR2 come back.
 * vR1 and vR2 keep using vR8 for 60 seconds (`revert-time`), then move back to vR7. vR8 returns to `BK` on vR1 and vR2, and to `OL` on vR8.
 
-## Task 6: MAC limits
+## Task 6: MAC limit for vCE6-2
 
-By default, a VPLS instance can hold 512 MAC addresses, and frames from unknown source MACs are flooded once the table is full. `packet-action drop` drops them instead.
-
-The default per-interface limit (`interface-mac-limit`) is 1024, and Junos won't commit a per-interface limit larger than the table size, so both are set to 100.
+vCE6-2 connects to vR7 and vR8, so the limit goes on the two attachment circuit units of those PEs. vR1 and vR2 need no change.
 
 ```
-# vR1, vR2, vR7, vR8
-set routing-instances C6-vpls protocols vpls mac-table-size 100
-set routing-instances C6-vpls protocols vpls mac-table-size packet-action drop
-set routing-instances C6-vpls protocols vpls interface-mac-limit 100
+# vR7, vR8
+set routing-instances C6-vpls protocols vpls interface ge-0/0/5.700 interface-mac-limit 100
+set routing-instances C6-vpls protocols vpls interface ge-0/0/5.700 interface-mac-limit packet-action drop
+set routing-instances C6-vpls protocols vpls interface ge-0/0/5.701 interface-mac-limit 100
+set routing-instances C6-vpls protocols vpls interface ge-0/0/5.701 interface-mac-limit packet-action drop
 ```
 
-Without `interface-mac-limit`, the commit fails with:
+Each statement has a different scope:
+
+| Statement under `protocols vpls` | Counts | Who is affected when it is reached |
+|---|---|---|
+| `mac-table-size` | every MAC in the instance, from the attachment circuits and the pseudowires | every site: 100 hosts behind vCE6-2 would fill the table, and new hosts at S1 and S3 would be dropped too |
+| `interface-mac-limit` | each interface of the instance separately | any interface that reaches the limit, not only the ones to vCE6-2 |
+| `interface <name> interface-mac-limit` | that interface only | only new MACs that arrive on that interface |
+
+* `packet-action drop` drops frames from a new source MAC once the limit is reached. Without it the frames are still forwarded, but the MAC isn't learned. MACs that are already in the table keep working in both cases.
+* Each unit carries one VLAN, so the limit is 100 MACs for VLAN 700 and 100 for VLAN 701.
+* vR8 needs the same limit as vR7, or vCE6-2 is unlimited after a switch to the backup.
 
 ```
-Interface mac limit (1024) is more than the mac table size (100) for C6-vpls
-```
-
-```
+show vpls mac-table instance C6-vpls
 show vpls mac-table instance C6-vpls count
 ```
 
-The count stays well under 100 (one MAC per CE per VLAN), so all pings from Task 3 still succeed.
+The counts stay well under 100, so all pings from Task 3 still succeed.
+
+| Symptom | Cause |
+|---|---|
+| New hosts at S1 or S3 lose connectivity when vCE6-2 has many hosts | `mac-table-size` used instead of the interface limit |
+| Commit fails with `Interface mac limit (1024) is more than the mac table size (100)` | `mac-table-size 100` configured. Remove it: this task doesn't need it |
+| Frames from new MACs are still forwarded above the limit | `packet-action drop` missing |
 
 ## Final configuration
 
@@ -265,9 +277,6 @@ set routing-instances C6-vpls interface ge-0/0/5.701
 set routing-instances C6-vpls protocols vpls no-tunnel-services
 set routing-instances C6-vpls protocols vpls encapsulation-type ethernet-vlan
 set routing-instances C6-vpls protocols vpls vpls-id 700
-set routing-instances C6-vpls protocols vpls mac-table-size 100
-set routing-instances C6-vpls protocols vpls mac-table-size packet-action drop
-set routing-instances C6-vpls protocols vpls interface-mac-limit 100
 set routing-instances C6-vpls protocols vpls neighbor 172.16.0.2
 set routing-instances C6-vpls protocols vpls neighbor 172.16.0.7 backup-neighbor 172.16.0.8
 set routing-instances C6-vpls protocols vpls neighbor 172.16.0.7 revert-time 60
@@ -290,9 +299,6 @@ set routing-instances C6-vpls interface ge-0/0/5.701
 set routing-instances C6-vpls protocols vpls no-tunnel-services
 set routing-instances C6-vpls protocols vpls encapsulation-type ethernet-vlan
 set routing-instances C6-vpls protocols vpls vpls-id 700
-set routing-instances C6-vpls protocols vpls mac-table-size 100
-set routing-instances C6-vpls protocols vpls mac-table-size packet-action drop
-set routing-instances C6-vpls protocols vpls interface-mac-limit 100
 set routing-instances C6-vpls protocols vpls neighbor 172.16.0.1
 set routing-instances C6-vpls protocols vpls neighbor 172.16.0.7 backup-neighbor 172.16.0.8
 set routing-instances C6-vpls protocols vpls neighbor 172.16.0.7 revert-time 60
@@ -315,9 +321,10 @@ set routing-instances C6-vpls interface ge-0/0/5.701
 set routing-instances C6-vpls protocols vpls no-tunnel-services
 set routing-instances C6-vpls protocols vpls encapsulation-type ethernet-vlan
 set routing-instances C6-vpls protocols vpls vpls-id 700
-set routing-instances C6-vpls protocols vpls mac-table-size 100
-set routing-instances C6-vpls protocols vpls mac-table-size packet-action drop
-set routing-instances C6-vpls protocols vpls interface-mac-limit 100
+set routing-instances C6-vpls protocols vpls interface ge-0/0/5.700 interface-mac-limit 100
+set routing-instances C6-vpls protocols vpls interface ge-0/0/5.700 interface-mac-limit packet-action drop
+set routing-instances C6-vpls protocols vpls interface ge-0/0/5.701 interface-mac-limit 100
+set routing-instances C6-vpls protocols vpls interface ge-0/0/5.701 interface-mac-limit packet-action drop
 set routing-instances C6-vpls protocols vpls neighbor 172.16.0.1
 set routing-instances C6-vpls protocols vpls neighbor 172.16.0.2
 ```
@@ -339,9 +346,10 @@ set routing-instances C6-vpls interface ge-0/0/5.701
 set routing-instances C6-vpls protocols vpls no-tunnel-services
 set routing-instances C6-vpls protocols vpls encapsulation-type ethernet-vlan
 set routing-instances C6-vpls protocols vpls vpls-id 700
-set routing-instances C6-vpls protocols vpls mac-table-size 100
-set routing-instances C6-vpls protocols vpls mac-table-size packet-action drop
-set routing-instances C6-vpls protocols vpls interface-mac-limit 100
+set routing-instances C6-vpls protocols vpls interface ge-0/0/5.700 interface-mac-limit 100
+set routing-instances C6-vpls protocols vpls interface ge-0/0/5.700 interface-mac-limit packet-action drop
+set routing-instances C6-vpls protocols vpls interface ge-0/0/5.701 interface-mac-limit 100
+set routing-instances C6-vpls protocols vpls interface ge-0/0/5.701 interface-mac-limit packet-action drop
 set routing-instances C6-vpls protocols vpls neighbor 172.16.0.1
 set routing-instances C6-vpls protocols vpls neighbor 172.16.0.2
 ```

@@ -21,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 PES = {"vr1": "172.16.0.1", "vr2": "172.16.0.2", "vr7": "172.16.0.7", "vr8": "172.16.0.8"}
 PRIMARY, BACKUP = PES["vr7"], PES["vr8"]  # site S2
 REMOTE_PES = ("vr1", "vr2")
+S2_PES = ("vr7", "vr8")  # PEs of the dual-homed vce6-2
 PE_IFD = "ge-0/0/5"
 INSTANCE, VPLS_ID, MAC_LIMIT = "C6-vpls", 700, 100
 VLANS = {700: "10.6.70", 701: "10.6.71"}
@@ -140,13 +141,25 @@ class Grader:
         self.check(task, cfg.strip() and not active(cfg, r"^set protocols [rmv]?stp( |$)"), f"{node}: no spanning tree", cfg)
 
     def check_mac_limit(self, task):
+        """The limit is on the units to vce6-2 only, and nothing else in the VPLS is limited."""
         self.lab.prefetch([(n, f"show configuration routing-instances {INSTANCE} | display set") for n in PES])
-        size = rf"^set routing-instances {INSTANCE} protocols vpls mac-table-size"
+        vpls = rf"^set routing-instances {INSTANCE} protocols vpls"
+        for node in S2_PES:
+            cfg = self.config(node, f"routing-instances {INSTANCE}")
+            for vlan in VLANS:
+                limit = rf"{vpls} interface {re.escape(PE_IFD)}\.{vlan} interface-mac-limit"
+                self.check(task, active(cfg, rf"{limit} {MAC_LIMIT}( |$)"),
+                           f"{node}: {PE_IFD}.{vlan} limited to {MAC_LIMIT} MACs", cfg)
+                self.check(task, active(cfg, rf"{limit} (\d+ )?packet-action drop$"),
+                           f"{node}: {PE_IFD}.{vlan} drops new MACs at the limit", cfg)
         for node in PES:
-            self.check_statements(task, node, self.config(node, f"routing-instances {INSTANCE}"), {
-                f"mac-table-size {MAC_LIMIT}": rf"{size} {MAC_LIMIT}$",
-                "packet-action drop": rf"{size} packet-action drop$",
-            })
+            cfg = self.config(node, f"routing-instances {INSTANCE}")
+            self.check(task, cfg.strip() and not active(cfg, rf"{vpls} (mac-table-size|interface-mac-limit)( |$)"),
+                       f"{node}: no MAC limit on the whole VPLS", cfg)
+        for node in REMOTE_PES:
+            cfg = self.config(node, f"routing-instances {INSTANCE}")
+            self.check(task, cfg.strip() and not active(cfg, rf"{vpls} .*interface-mac-limit( |$)"),
+                       f"{node}: no MAC limit on its attachment circuits", cfg)
 
     # ---- Task 1 ---------------------------------------------------------------------------
     def task1(self):
@@ -223,7 +236,7 @@ class Grader:
 
     # ---- Task 6 ---------------------------------------------------------------------------
     def task6(self):
-        print(f"\nTask 6: MAC table limit {MAC_LIMIT}")
+        print(f"\nTask 6: MAC limit {MAC_LIMIT} for vce6-2 only")
         self.check_mac_limit(6)
         self.check_pings(6)
 

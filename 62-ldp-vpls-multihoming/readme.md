@@ -36,7 +36,9 @@ The lab runs IS-IS, LDP and iBGP (AS 65000) in the core, with vRR reflecting rou
 
 5. Test redundancy. Take vR7 out of C6 VPLS, confirm that vCE6-2 stays reachable through vR8, then restore vR7 and observe the switch back.
 
-6. Limit C6 MAC table to 100 entries on every PE. When the limit is reached, frames from new source MAC addresses must be dropped, not flooded.
+6. Limit site S2 (vCE6-2) to 100 MAC addresses in each VLAN, on both PEs it connects to.
+   - When the limit is reached, frames from new source MAC addresses at vCE6-2 must be dropped, not flooded.
+   - The other sites must not be affected: set no MAC limit on the C6 VPLS as a whole, on the attachment circuits of vCE6-1 and vCE6-3, or on the pseudowires.
 
 > [!IMPORTANT]
 > vMX has no tunnel services PIC. Configure `no-tunnel-services` in the VPLS instance, or the pseudowires will not come up.
@@ -76,8 +78,9 @@ show route forwarding-table family vpls
 > - Ping from vCE6-1 to vCE6-2 during the test, and keep watching vR1 for a minute after restore vR7.
 
 > **Task 6 - MAC limits**
-> - There is a limit for the whole instance and one per interface, and the per-interface limit can't be larger than the instance table.
-> - By default, frames from unknown source MACs are flooded once the table is full.
+> - The instance's MAC table holds the MACs of every site. Which limit counts only what is learned from one attachment circuit?
+> - An interface limit can be set for the whole instance or for a single interface. Check which interfaces each one covers.
+> - By default, frames from new source MACs are still forwarded once a limit is reached, only without being learned.
 
 # Grading
 
