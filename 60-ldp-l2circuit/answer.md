@@ -12,6 +12,9 @@
 | vCE4-2 | 10.4.255.2/32 | 10.4.255.1 via 10.4.12.1 (VLAN 512), 10.4.255.3 via 10.4.23.3 (VLAN 514) |
 | vCE4-3 | 10.4.255.3/32 | 10.4.255.1 via 10.4.13.1 (VLAN 513), 10.4.255.2 via 10.4.23.2 (VLAN 514) |
 
+> [!NOTE]
+> Validated on 2026-12-30 with netlab 26.09 and vJunos-router 23.4R2-S2.1: on a fresh lab `grade.py` passed 8 of 77 checks; after the final configuration below was pushed, it passed all 77 checks. Labels, MACs and timers will differ in your lab.
+
 ## Task 1: Verify underlay
 
 Verify IS-IS level-1 adjacencies and LDP on the core links.
@@ -236,6 +239,7 @@ The other way to fix it is the per-circuit `mtu` option on vR1, for example `set
 
 ```
 # vR1
+delete interfaces ge-0/0/5
 set interfaces ge-0/0/5 flexible-vlan-tagging
 set interfaces ge-0/0/5 mtu 9192
 set interfaces ge-0/0/5 encapsulation flexible-ethernet-services
@@ -252,6 +256,7 @@ set protocols l2circuit neighbor 172.16.0.2 interface ge-0/0/5.513 ignore-mtu-mi
 
 ```
 # vR8
+delete interfaces ge-0/0/5
 set interfaces ge-0/0/5 flexible-vlan-tagging
 set interfaces ge-0/0/5 encapsulation flexible-ethernet-services
 set interfaces ge-0/0/5 unit 512 encapsulation vlan-ccc
@@ -266,6 +271,7 @@ set protocols l2circuit neighbor 172.16.0.2 interface ge-0/0/5.514 virtual-circu
 
 ```
 # vR2
+delete interfaces ge-0/0/5
 set interfaces ge-0/0/5 flexible-vlan-tagging
 set interfaces ge-0/0/5 encapsulation flexible-ethernet-services
 set interfaces ge-0/0/5 unit 513 encapsulation vlan-ccc

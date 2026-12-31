@@ -1,5 +1,5 @@
 ---
-# LDP-signaled L2VPN (Martini l2circuit) lab, derived from ldp-vpls/topology.yml
+# LDP-signaled L2VPN (Martini l2circuit) lab, derived from 61-ldp-vpls/topology.yml
 # Core: IS-IS + LDP + iBGP (vrr = RR). PEs: vr1, vr2, vr8. vrr is transit only.
 # Customer C4: three sites, fully meshed with point-to-point l2circuits (VLAN 512, 513, 514).
 # PE-side attachment circuits are left unconfigured; CE VLAN units come from ce-vlans.j2.
