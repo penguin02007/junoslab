@@ -36,9 +36,11 @@ The lab runs IS-IS, LDP and iBGP (AS 65000) in the core, with vRR reflecting rou
 
 5. Test redundancy. Take vR7 out of C6 VPLS, confirm that vCE6-2 stays reachable through vR8, then restore vR7 and observe the switch back.
 
-6. Limit site S2 (vCE6-2) to 100 MAC addresses in each VLAN, on both PEs it connects to.
-   - When the limit is reached, frames from new source MAC addresses at vCE6-2 must be dropped, not flooded.
-   - The other sites must not be affected: set no MAC limit on the C6 VPLS as a whole, on the attachment circuits of vCE6-1 and vCE6-3, or on the pseudowires.
+6. Limit the MAC addresses of two C6 sites, each in a different way. When a limit is reached, frames from new source MAC addresses must be dropped, not flooded.
+   - vCE6-2: allow 100 MAC addresses in each VLAN on its attachment circuits, on both PEs it connects to. Set no limit for the whole instance on vR7 or vR8, so the other sites are not affected.
+   - vCE6-3: limit the whole C6 MAC table of its PE, vR2, to 200 entries.
+   - vCE6-1: set no MAC limit on vR1.
+   - Explain what counts towards each of the two limits, and who is affected when it is reached.
 
 > [!IMPORTANT]
 > vMX has no tunnel services PIC. Configure `no-tunnel-services` in the VPLS instance, or the pseudowires will not come up.
@@ -79,7 +81,7 @@ show route forwarding-table family vpls
 
 > **Task 6 - MAC limits**
 > - The instance's MAC table holds the MACs of every site. Which limit counts only what is learned from one attachment circuit?
-> - An interface limit can be set for the whole instance or for a single interface. Check which interfaces each one covers.
+> - An interface limit can be set for the whole instance or for a single interface. It can't be larger than the instance's MAC table, and that includes the default interface limit.
 > - By default, frames from new source MACs are still forwarded once a limit is reached, only without being learned.
 
 # Grading
@@ -92,4 +94,4 @@ python3 grade.py --id <lab id> --task 3 4  # selected tasks
 python3 grade.py --id <lab id> -v          # include device output for failed checks
 ```
 
-Task 5 (redundancy test) and the explanations asked for in Task 4 are not graded. `revert-time` is graded on its configuration. Run the grader with vR7 in service, at least a minute after any redundancy test.
+Task 5 (redundancy test) and the explanations asked for in Tasks 4 and 6 are not graded. `revert-time` is graded on its configuration. Run the grader with vR7 in service, at least a minute after any redundancy test.

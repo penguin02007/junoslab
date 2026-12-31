@@ -221,9 +221,9 @@ commit
 * vR7's pseudowires to vR1 and vR2 come back.
 * vR1 and vR2 keep using vR8 for 60 seconds (`revert-time`), then move back to vR7. vR8 returns to `BK` on vR1 and vR2, and to `OL` on vR8.
 
-## Task 6: MAC limit for vCE6-2
+## Task 6: MAC limits for vCE6-2 and vCE6-3
 
-vCE6-2 connects to vR7 and vR8, so the limit goes on the two attachment circuit units of those PEs. vR1 and vR2 need no change.
+vCE6-2 connects to vR7 and vR8, so its limit goes on the two attachment circuit units of those PEs:
 
 ```
 # vR7, vR8
@@ -233,33 +233,49 @@ set routing-instances C6-vpls protocols vpls interface ge-0/0/5.701 interface-ma
 set routing-instances C6-vpls protocols vpls interface ge-0/0/5.701 interface-mac-limit packet-action drop
 ```
 
-Each statement has a different scope:
+vCE6-3 connects to vR2 only, where the limit is on the MAC table of the instance:
 
-| Statement under `protocols vpls` | Counts | Who is affected when it is reached |
+```
+# vR2
+set routing-instances C6-vpls protocols vpls mac-table-size 200
+set routing-instances C6-vpls protocols vpls mac-table-size packet-action drop
+set routing-instances C6-vpls protocols vpls interface-mac-limit 200
+```
+
+The default interface limit is 1024, and Junos won't commit an interface limit larger than the MAC table. Without `interface-mac-limit 200`, the commit fails with:
+
+```
+Interface mac limit (1024) is more than the mac table size (200) for C6-vpls
+```
+
+The two limits have a different scope:
+
+| | vCE6-2: `interface <name> interface-mac-limit` | vCE6-3: `mac-table-size` |
 |---|---|---|
-| `mac-table-size` | every MAC in the instance, from the attachment circuits and the pseudowires | every site: 100 hosts behind vCE6-2 would fill the table, and new hosts at S1 and S3 would be dropped too |
-| `interface-mac-limit` | each interface separately, as the default for interfaces without a limit of their own | any attachment circuit that reaches the limit, not only the ones to vCE6-2 |
-| `interface <name> interface-mac-limit` | that interface only | only new MACs that arrive on that interface |
+| Counts | MACs learned on that attachment circuit | every MAC in the instance on this PE, for both VLANs, from the attachment circuits and the pseudowires |
+| When reached | new MACs on that attachment circuit are dropped | new MACs from any site are dropped on this PE |
+| Not affected | the other VLAN, and the other sites | the other PEs: S1 and S2 still reach each other |
 
 * `packet-action drop` drops frames from a new source MAC once the limit is reached. Without it the frames are still forwarded, but the MAC isn't learned. MACs that are already in the table keep working in both cases.
-* Each unit carries one VLAN, so the limit is 100 MACs for VLAN 700 and 100 for VLAN 701.
+* Each unit carries one VLAN, so vCE6-2 can have 100 MACs in VLAN 700 and 100 in VLAN 701. The 200 entries on vR2 are shared by both VLANs and all sites.
+* A full table on vR2 cuts both ways: a new host at S1 or S2 can't reach vCE6-3 either, because vR2 drops its frames when they arrive on the pseudowire. That is why `mac-table-size` isn't used for vCE6-2.
 * vR8 needs the same limit as vR7, or vCE6-2 is unlimited after a switch to the backup.
 * vCE6-2 bridges its two uplinks, so vR8 can also learn MACs of S1 and S3 on ge-0/0/5 while it is the backup. They count towards its limit.
 
 ```
-show vpls mac-table instance C6-vpls
 show vpls mac-table instance C6-vpls count
+show l2-learning instance detail C6-vpls
 show l2-learning interface
 ```
 
-On vR7 and vR8, `show l2-learning interface` lists a MAC limit of 100 and the flag `AD` (packet action drop) for ge-0/0/5.700 and ge-0/0/5.701. The counts stay well under 100, so all pings from Task 3 still succeed.
-
-To see the limit work, set it to 1 for ge-0/0/5.700 on vR7 and vR8 and let vCE6-2 send from a second MAC in VLAN 700. In the validation run, pings from the new MAC failed, while vCE6-2 on VLAN 701 and the pings between vCE6-1 and vCE6-3 still worked.
+* On vR2, `show l2-learning instance detail` lists a MAC limit of 200 (the default is 5120).
+* On vR7 and vR8, `show l2-learning interface` lists a MAC limit of 100 and the flag `AD` (packet action drop) for ge-0/0/5.700 and ge-0/0/5.701.
+* The counts stay well under the limits, so all pings from Task 3 still succeed.
 
 | Symptom | Cause |
 |---|---|
-| New hosts at S1 or S3 lose connectivity when vCE6-2 has many hosts | `mac-table-size` used instead of the interface limit |
-| Commit fails with `Interface mac limit (1024) is more than the mac table size (100)` | `mac-table-size 100` configured. Remove it: this task doesn't need it |
+| New hosts at S1 or S3 can't reach S2 when vCE6-2 has many hosts | `mac-table-size` used on vR7 or vR8 instead of the interface limit |
+| Commit fails with `Interface mac limit (1024) is more than the mac table size (200)` | The instance's `interface-mac-limit` is still at its default |
 | Frames from new MACs are still forwarded above the limit | `packet-action drop` missing |
 
 ## Final configuration
@@ -303,6 +319,9 @@ set routing-instances C6-vpls interface ge-0/0/5.701
 set routing-instances C6-vpls protocols vpls no-tunnel-services
 set routing-instances C6-vpls protocols vpls encapsulation-type ethernet-vlan
 set routing-instances C6-vpls protocols vpls vpls-id 700
+set routing-instances C6-vpls protocols vpls mac-table-size 200
+set routing-instances C6-vpls protocols vpls mac-table-size packet-action drop
+set routing-instances C6-vpls protocols vpls interface-mac-limit 200
 set routing-instances C6-vpls protocols vpls neighbor 172.16.0.1
 set routing-instances C6-vpls protocols vpls neighbor 172.16.0.7 backup-neighbor 172.16.0.8
 set routing-instances C6-vpls protocols vpls neighbor 172.16.0.7 revert-time 60

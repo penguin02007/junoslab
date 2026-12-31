@@ -9,7 +9,7 @@ Run on the netlab host, where the lab containers resolve as clab-ml-<id>-<node>:
 
 The script only runs operational commands (show, ping). It needs sshpass.
 Labels are read from both ends of a pseudowire and compared, never matched against fixed values.
-Task 5 (redundancy test) and the explanations asked for in Task 4 are not graded. Run it with vr7 in service.
+Task 5 (redundancy test) and the explanations asked for in Tasks 4 and 6 are not graded. Run it with vr7 in service.
 """
 import argparse
 import re
@@ -23,7 +23,9 @@ PRIMARY, BACKUP = PES["vr7"], PES["vr8"]  # site S2
 REMOTE_PES = ("vr1", "vr2")
 S2_PES = ("vr7", "vr8")  # PEs of the dual-homed vce6-2
 PE_IFD = "ge-0/0/5"
-INSTANCE, VPLS_ID, MAC_LIMIT = "C6-vpls", 700, 100
+INSTANCE, VPLS_ID = "C6-vpls", 700
+S2_MAC_LIMIT = 100  # vce6-2: per attachment circuit unit on S2_PES
+S3_PE, S3_TABLE_SIZE = "vr2", 200  # vce6-3: MAC table of the instance on its PE
 VLANS = {700: "10.6.70", 701: "10.6.71"}
 CES = {"vce6-1": 1, "vce6-2": 2, "vce6-3": 3}  # CE -> host address in each VLAN
 # PE -> {neighbor: pseudowire status while vr7 is in service}
@@ -141,25 +143,27 @@ class Grader:
         self.check(task, cfg.strip() and not active(cfg, r"^set protocols [rmv]?stp( |$)"), f"{node}: no spanning tree", cfg)
 
     def check_mac_limit(self, task):
-        """The limit is on the units to vce6-2 only, and nothing else in the VPLS is limited."""
+        """vce6-2: interface limits on vr7 and vr8. vce6-3: table size on vr2. Nothing else is limited."""
         self.lab.prefetch([(n, f"show configuration routing-instances {INSTANCE} | display set") for n in PES])
         vpls = rf"^set routing-instances {INSTANCE} protocols vpls"
         for node in S2_PES:
             cfg = self.config(node, f"routing-instances {INSTANCE}")
             for vlan in VLANS:
                 limit = rf"{vpls} interface {re.escape(PE_IFD)}\.{vlan} interface-mac-limit"
-                self.check(task, active(cfg, rf"{limit} {MAC_LIMIT}( |$)"),
-                           f"{node}: {PE_IFD}.{vlan} limited to {MAC_LIMIT} MACs", cfg)
+                self.check(task, active(cfg, rf"{limit} {S2_MAC_LIMIT}( |$)"),
+                           f"{node}: {PE_IFD}.{vlan} limited to {S2_MAC_LIMIT} MACs", cfg)
                 self.check(task, active(cfg, rf"{limit} (\d+ )?packet-action drop$"),
                            f"{node}: {PE_IFD}.{vlan} drops new MACs at the limit", cfg)
-        for node in PES:
-            cfg = self.config(node, f"routing-instances {INSTANCE}")
             self.check(task, cfg.strip() and not active(cfg, rf"{vpls} (mac-table-size|interface-mac-limit)( |$)"),
-                       f"{node}: no MAC limit on the whole VPLS", cfg)
-        for node in REMOTE_PES:
-            cfg = self.config(node, f"routing-instances {INSTANCE}")
-            self.check(task, cfg.strip() and not active(cfg, rf"{vpls} .*interface-mac-limit( |$)"),
-                       f"{node}: no MAC limit on its attachment circuits", cfg)
+                       f"{node}: no MAC limit for the whole instance", cfg)
+        cfg = self.config(S3_PE, f"routing-instances {INSTANCE}")
+        self.check(task, active(cfg, rf"{vpls} mac-table-size {S3_TABLE_SIZE}( |$)"),
+                   f"{S3_PE}: MAC table limited to {S3_TABLE_SIZE} entries", cfg)
+        self.check(task, active(cfg, rf"{vpls} mac-table-size (\d+ )?packet-action drop$"),
+                   f"{S3_PE}: drops new MACs when the table is full", cfg)
+        cfg = self.config("vr1", f"routing-instances {INSTANCE}")
+        self.check(task, cfg.strip() and not active(cfg, rf"{vpls} .*?(mac-table-size|interface-mac-limit)( |$)"),
+                   "vr1: no MAC limit", cfg)
 
     # ---- Task 1 ---------------------------------------------------------------------------
     def task1(self):
@@ -236,7 +240,7 @@ class Grader:
 
     # ---- Task 6 ---------------------------------------------------------------------------
     def task6(self):
-        print(f"\nTask 6: MAC limit {MAC_LIMIT} for vce6-2 only")
+        print("\nTask 6: MAC limits for vce6-2 and vce6-3 (explanation not graded)")
         self.check_mac_limit(6)
         self.check_pings(6)
 
