@@ -44,6 +44,12 @@ CGNAT is a preconfigured vSRX: it routes the Internet through 192.0.2.1 and 10.7
 
 4. Configure a single static route so that C7 reaches the Internet through vR7 and CGNAT, which translates C7 traffic to 203.0.113.12/32. Use 172.20.20.0/31 on vR7's link to CGNAT. vCE7-1 and vCE7-2 must be able to ping 192.0.2.1.
 
+5. Control the MAC table of the EVPN instance `C7-evpn` on all four PEs:
+   - Limit the table to 2000 entries. Frames from new source MAC addresses must still be forwarded when it is full.
+   - Allow 25 MAC addresses on the LAG to each CE, on both PEs of the site. Frames from new source MAC addresses above this limit must be dropped.
+   - Remove MAC addresses after 1800 seconds without traffic. Explain why this should be longer than the ARP aging time of the gateway (20 minutes by default).
+   - The pings from Tasks 1 and 4 must still work.
+
 > [!IMPORTANT]
 > Netlab must have vSRX container image (`netlab show images | grep vsrx`), see https://containerlab.dev/manual/kinds/vr-vsrx/.
 
@@ -54,6 +60,8 @@ show evpn database instance C7-evpn
 show route table C7-l3.inet.0
 show route table C7-l3.evpn.0
 show route table bgp.evpn.0 match-prefix 5:*
+show l2-learning instance detail C7-evpn
+show l2-learning interface
 show security nat source summary
 show security flow session destination-prefix 192.0.2.1
 ```
@@ -75,9 +83,14 @@ show security flow session destination-prefix 192.0.2.1
 > - Test from **both** CEs. The gateway MAC is the same on every PE, so think about how vR7 finds a CE that sits behind another PE when a reply comes back from CGNAT.
 > - CGNAT shows what it translates with `show security flow session destination-prefix 192.0.2.1`.
 
+> **Task 5 - MAC limits**
+> - The statements are the same as in the VPLS labs 61 to 63, but this instance isn't a VPLS. Which protocol holds them?
+> - The LAG is a different logical unit at each site.
+> - In an all-active site, either PE can receive a frame from the CE. What would happen if only one of them had the limit?
+
 # Grading
 
-`grade.py` checks Tasks 1 to 4 with show and ping commands only. Run it on the netlab host with the lab's multilab ID:
+`grade.py` checks Tasks 1 to 5 with show and ping commands only. Run it on the netlab host with the lab's multilab ID:
 
 ```
 python3 grade.py --id <lab id>             # all tasks
@@ -85,4 +98,4 @@ python3 grade.py --id <lab id> --task 2 4  # selected tasks
 python3 grade.py --id <lab id> -v          # include device output for failed checks
 ```
 
-The explanations asked for in Tasks 1 and 3 are not graded.
+The explanations asked for in Tasks 1, 3 and 5 are not graded.

@@ -10,7 +10,7 @@ Run on the netlab host, where the lab containers resolve as clab-ml-<id>-<node>:
 The script only runs operational commands (show, ping). It needs sshpass.
 Labels are read from both ends of a pseudowire and compared, never matched against fixed values. The
 filter, policer and term names are read from the configuration.
-Not graded: the 16-entry MAC limit in the middle of Task 4, its explanation, and the policer under load.
+Not graded: the 16-entry MAC limit in the middle of Task 4, the explanations, and the policer under load.
 """
 import argparse
 import re
@@ -23,6 +23,7 @@ PES = {"vr1": "172.16.0.1", "vr2": "172.16.0.2", "vr7": "172.16.0.7", "vr8": "17
 PE_IFD = "ge-0/0/5"
 INSTANCE, VPLS_ID = "blue-vpls", 100
 LIMIT_PE = "vr8"  # flood filter and MAC limits, towards vce3-1
+MAC_AGE = 60
 CES = {"vce2-1": "10.10.10.21", "vce2-2": "10.10.10.22", "vce2-5": "10.10.10.25", "vce3-1": "10.10.10.31"}
 TASKS = [1, 2, 3, 4]
 
@@ -208,6 +209,8 @@ class Grader:
                    f"{LIMIT_PE}: new source MACs are dropped when the table is full", cfg)
         self.check(4, active(cfg, rf"{vpls} interface {re.escape(PE_IFD)}\.0 interface-mac-limit 1( |$)"),
                    f"{LIMIT_PE}: {PE_IFD}.0 limited to 1 MAC address", cfg)
+        self.check(4, active(cfg, rf"{vpls} mac-table-aging-time {MAC_AGE}$"),
+                   f"{LIMIT_PE}: MAC addresses age out after {MAC_AGE} seconds", cfg)
         self.check_pings(4)
 
     def summary(self):

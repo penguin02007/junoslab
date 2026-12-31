@@ -221,7 +221,7 @@ commit
 * vR7's pseudowires to vR1 and vR2 come back.
 * vR1 and vR2 keep using vR8 for 60 seconds (`revert-time`), then move back to vR7. vR8 returns to `BK` on vR1 and vR2, and to `OL` on vR8.
 
-## Task 6: MAC limits for vCE6-2 and vCE6-3
+## Task 6: MAC table control for each site
 
 vCE6-2 connects to vR7 and vR8, so its limit goes on the two attachment circuit units of those PEs:
 
@@ -248,6 +248,15 @@ The default interface limit is 1024, and Junos won't commit an interface limit l
 Interface mac limit (1024) is more than the mac table size (200) for C6-vpls
 ```
 
+vCE6-1 connects to vR1 only, which gets no limit but a longer aging time:
+
+```
+# vR1
+set routing-instances C6-vpls protocols vpls mac-table-aging-time 600
+```
+
+`mac-table-aging-time` counts from the last frame received from a MAC. When it runs out, the PE removes the MAC, and floods frames to that host until it sends again. The default is 300 seconds. The timer applies to the whole instance on this PE. The other PEs keep their own timers.
+
 The two limits have a different scope:
 
 | | vCE6-2: `interface <name> interface-mac-limit` | vCE6-3: `mac-table-size` |
@@ -268,7 +277,8 @@ show l2-learning instance detail C6-vpls
 show l2-learning interface
 ```
 
-* On vR2, `show l2-learning instance detail` lists a MAC limit of 200 (the default is 5120).
+* On vR1, `show l2-learning instance detail` lists `mac age: 600000` (milliseconds).
+* On vR2, it lists a MAC limit of 200 (the default is 5120).
 * On vR7 and vR8, `show l2-learning interface` lists a MAC limit of 100 and the flag `AD` (packet action drop) for ge-0/0/5.700 and ge-0/0/5.701.
 * The counts stay well under the limits, so all pings from Task 3 still succeed.
 
@@ -297,6 +307,7 @@ set routing-instances C6-vpls interface ge-0/0/5.701
 set routing-instances C6-vpls protocols vpls no-tunnel-services
 set routing-instances C6-vpls protocols vpls encapsulation-type ethernet-vlan
 set routing-instances C6-vpls protocols vpls vpls-id 700
+set routing-instances C6-vpls protocols vpls mac-table-aging-time 600
 set routing-instances C6-vpls protocols vpls neighbor 172.16.0.2
 set routing-instances C6-vpls protocols vpls neighbor 172.16.0.7 backup-neighbor 172.16.0.8
 set routing-instances C6-vpls protocols vpls neighbor 172.16.0.7 revert-time 60

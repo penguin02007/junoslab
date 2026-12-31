@@ -8,7 +8,7 @@ Run on the netlab host, where the lab containers resolve as clab-ml-<id>-<node>:
     python3 grade.py --id 64 -v         # show the output behind failed checks
 
 The script only runs operational commands (show, ping). It needs sshpass.
-The explanations asked for in Tasks 1 and 3 are not graded.
+The explanations asked for in Tasks 1, 3 and 5 are not graded.
 """
 import argparse
 import re
@@ -23,7 +23,9 @@ RR = "172.16.0.10"
 CES = {"vce7-1": "10.7.0.1", "vce7-2": "10.7.0.2"}
 GW = "10.7.0.254"
 INTERNET, NAT_POOL = "192.0.2.1", "203.0.113.12"
-TASKS = [1, 2, 3, 4]
+TABLE_SIZE, MAC_AGE, LAG_MAC_LIMIT = 2000, 1800, 25  # C7-evpn
+LAG_UNIT = {"vr1": "ae0.900", "vr8": "ae0.900", "vr2": "ae0.901", "vr7": "ae0.901"}
+TASKS = [1, 2, 3, 4, 5]
 
 
 class Lab:
@@ -172,6 +174,26 @@ class Grader:
         self.check(4, re.search(rf"In: 10\.7\.0\.1/\d+ --> {re.escape(INTERNET)}.*?Out: {re.escape(INTERNET)}/\d+ --> "
                                 rf"{re.escape(NAT_POOL)}/\d+", flows, re.S),
                    f"cgnat: 10.7.0.1 translated to {NAT_POOL}", flows)
+
+    # ---- Task 5 ---------------------------------------------------------------------------
+    def task5(self):
+        print("\nTask 5: MAC limits in C7-evpn (explanation not graded)")
+        self.lab.prefetch([(n, "show configuration routing-instances C7-evpn | display set") for n in PES])
+        evpn = r"^set routing-instances C7-evpn protocols evpn"
+        for node, unit in LAG_UNIT.items():
+            cfg = self.config(node, "routing-instances C7-evpn")
+            limit = rf"{evpn} interface {re.escape(unit)} interface-mac-limit"
+            self.check(5, active(cfg, rf"{evpn} mac-table-size {TABLE_SIZE}$")
+                       and not active(cfg, rf"{evpn} mac-table-size (\d+ )?packet-action drop$"),
+                       f"{node}: MAC table limited to {TABLE_SIZE} entries, new MACs still forwarded", cfg)
+            self.check(5, active(cfg, rf"{limit} {LAG_MAC_LIMIT}( |$)"), f"{node}: {unit} limited to {LAG_MAC_LIMIT} MACs", cfg)
+            self.check(5, active(cfg, rf"{limit} (\d+ )?packet-action drop$"), f"{node}: {unit} drops new MACs at the limit", cfg)
+            self.check(5, active(cfg, rf"{evpn} mac-table-aging-time {MAC_AGE}$"),
+                       f"{node}: MAC addresses age out after {MAC_AGE} seconds", cfg)
+        for ce, addr in CES.items():
+            for dest in [a for a in CES.values() if a != addr] + [INTERNET]:
+                ok, out = self.lab.ping(ce, dest)
+                self.check(5, ok, f"{ce}: ping {dest}", out)
 
     def summary(self):
         print("\nSummary")

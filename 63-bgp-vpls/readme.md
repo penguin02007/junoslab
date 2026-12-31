@@ -39,7 +39,12 @@ The lab runs IS-IS, LDP and iBGP (AS 65000) in the core, with vRR reflecting rou
 
 6. Test redundancy. Take vR7 out of the C5 VPLS, confirm that vCE5-2 stays reachable through vR8, then restore vR7. Compare the switch back with the `revert-time` behavior.
 
-7. Limit C5 MAC table to 200 entries on every PE. When limit is reached, frames from new source MAC addresses must be dropped.
+7. Control the C5 MAC table in the same way on every PE:
+   - Limit the table to 500 entries.
+   - Allow 50 MAC addresses on each attachment circuit. Set this once for the whole instance, not for each interface.
+   - The limits must only protect the table: frames from new source MAC addresses must still be forwarded when a limit is reached.
+   - Remove MAC addresses after 120 seconds without traffic.
+   - Explain what happens to the replies to a host whose MAC address wasn't learned.
 
 > [!IMPORTANT]
 > vMX has no tunnel services PIC. Configure `no-tunnel-services` in the VPLS instance, or the pseudowires will not come up.
@@ -53,6 +58,8 @@ show route advertising-protocol bgp 172.16.0.10 table C5-vpls.l2vpn.0 detail
 show vpls connections instance C5-vpls
 show vpls connections instance C5-vpls extensive
 show vpls mac-table instance C5-vpls
+show l2-learning instance detail C5-vpls
+show l2-learning interface
 show route forwarding-table family vpls
 ```
 
@@ -83,7 +90,7 @@ show route forwarding-table family vpls
 
 > **Task 7 - MAC limits**
 > - There is a MAC limit for the whole instance and one per interface. The per-interface limit can't be larger than the instance table.
-> - By default, frames from unknown source MACs are flooded once the table is full.
+> - What does Junos do by default with frames from new source MACs when a limit is reached? Compare it with the drop action in lab 61.
 
 # Grading
 
@@ -95,4 +102,4 @@ python3 grade.py --id <lab id> --task 4 5  # selected tasks
 python3 grade.py --id <lab id> -v          # include device output for failed checks
 ```
 
-Task 6 (redundancy test) and the explanations asked for in Task 5 are not graded. Run the grader with vR7 in service.
+Task 6 (redundancy test) and the explanations asked for in Tasks 5 and 7 are not graded. Run the grader with vR7 in service.

@@ -175,7 +175,7 @@ show vpls statistics instance blue-vpls
 
 ### 4.1 Instance MAC table limited to 16
 
-By default, each VPLS instance can hold 512 MAC addresses, and once the table is full, frames with an unknown source MAC are **flooded**. `packet-action drop` changes that to dropping them.
+By default, each VPLS instance can hold 5120 MAC addresses, and once the table is full, frames from new source MACs are still **forwarded**, only without being learned. `packet-action drop` changes that to dropping them.
 
 16 is the smallest `mac-table-size` Junos accepts. The instance's default per-interface limit (`interface-mac-limit`) is 1024, and Junos won't commit a per-interface limit larger than the table size. Set the instance-level `interface-mac-limit` to 16 or less at the same time:
 
@@ -201,7 +201,7 @@ show vpls mac-table instance blue-vpls count
 
 **Does any CE lose connectivity?** No. The VPLS domain has only four MACs, one per CE, and vR8 learns all four: vCE3-1 locally on `ge-0/0/5.0`, and the other three over their `lsi` pseudowires. Four entries are well under the 16-entry limit, so no source MAC is dropped and every CE can still ping every other CE.
 
-The table would only fill once vR8 sees more than 16 source MACs, for example a switch with many hosts behind one CE. With `packet-action drop`, vR8 would then drop frames from each new source MAC instead of learning it and flooding the frames. Hosts already in the table would keep working; new ones would lose connectivity through vR8.
+The table would only fill once vR8 sees more than 16 source MACs, for example a switch with many hosts behind one CE. With `packet-action drop`, vR8 would then drop frames from each new source MAC instead of forwarding the frames without learning it. Hosts already in the table would keep working; new ones would lose connectivity through vR8.
 
 `show vpls mac-table instance blue-vpls count` shows 4 entries, against a limit of 16.
 
@@ -231,6 +231,19 @@ show vpls mac-table instance blue-vpls count
 * The count is still 4 MACs (1 local, 3 remote); only the limit has changed.
 * `interface-mac-limit` is raised with the table, to the same value, so no single interface is limited below the table size. `packet-action drop` from 4.1 stays in place.
 * All CEs can ping each other again (repeat the Task 2 CE pings).
+
+### 4.4 MAC aging
+
+```
+# vR8
+set routing-instances blue-vpls protocols vpls mac-table-aging-time 60
+```
+
+`mac-table-aging-time` counts from the last frame received from a MAC. When it runs out, the PE removes the MAC, and floods frames to that host until it sends again. The default is 300 seconds. With 60 seconds, vR8 frees the entries of idle hosts sooner, at the price of more flooding.
+
+* `show l2-learning instance detail blue-vpls` lists `mac age: 60000` (milliseconds).
+* Stop all pings, and the entries disappear from `show vpls mac-table instance blue-vpls` a minute or two later: Junos checks for idle entries periodically, not at the exact second.
+* **A frame to a MAC that has aged out** is unknown unicast, so vR8 floods it. The host still gets it, and its reply puts the MAC back in the table. Connectivity isn't lost.
 
 ## Final configuration
 
@@ -302,5 +315,6 @@ set routing-instances blue-vpls forwarding-options family vpls flood input vce3-
 set routing-instances blue-vpls protocols vpls mac-table-size 100
 set routing-instances blue-vpls protocols vpls mac-table-size packet-action drop
 set routing-instances blue-vpls protocols vpls interface-mac-limit 100
+set routing-instances blue-vpls protocols vpls mac-table-aging-time 60
 set routing-instances blue-vpls protocols vpls interface ge-0/0/5.0 interface-mac-limit 1 packet-action drop
 ```

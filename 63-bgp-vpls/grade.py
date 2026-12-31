@@ -9,7 +9,7 @@ Run on the netlab host, where the lab containers resolve as clab-ml-<id>-<node>:
 
 The script only runs operational commands (show, ping). It needs sshpass.
 Site names are read from the configuration. Labels and label offsets are never matched against fixed values.
-Task 6 (redundancy test) and the explanations asked for in Task 5 are not graded. Run it with vr7 in service.
+Task 6 (redundancy test) and the explanations asked for in Tasks 5 and 7 are not graded. Run it with vr7 in service.
 """
 import argparse
 import re
@@ -23,7 +23,8 @@ RR = "172.16.0.10"
 PRIMARY, BACKUP = PES["vr7"], PES["vr8"]  # site 2
 SITE = {"vr1": 1, "vr2": 3, "vr7": 2, "vr8": 2}
 PE_IFD = "ge-0/0/5"
-INSTANCE, RD_SUFFIX, TARGET, MAC_LIMIT = "C5-vpls", 600, "target:65000:600", 200
+INSTANCE, RD_SUFFIX, TARGET = "C5-vpls", 600, "target:65000:600"
+TABLE_SIZE, IF_MAC_LIMIT, MAC_AGE = 500, 50, 120
 VLANS = {600: "10.5.60", 601: "10.5.61"}
 CES = {"vce5-1": 1, "vce5-2": 2, "vce5-3": 3}  # CE -> host address in each VLAN
 TASKS = [1, 2, 3, 4, 5, 7]  # Task 6 (redundancy test) is not graded
@@ -135,12 +136,16 @@ class Grader:
 
     def check_mac_limit(self, task):
         self.lab.prefetch([(n, f"show configuration routing-instances {INSTANCE} | display set") for n in PES])
-        size = rf"^set routing-instances {INSTANCE} protocols vpls mac-table-size"
+        vpls = rf"^set routing-instances {INSTANCE} protocols vpls"
         for node in PES:
-            self.check_statements(task, node, self.config(node, f"routing-instances {INSTANCE}"), {
-                f"mac-table-size {MAC_LIMIT}": rf"{size} {MAC_LIMIT}$",
-                "packet-action drop": rf"{size} packet-action drop$",
+            cfg = self.config(node, f"routing-instances {INSTANCE}")
+            self.check_statements(task, node, cfg, {
+                f"mac-table-size {TABLE_SIZE}": rf"{vpls} mac-table-size {TABLE_SIZE}$",
+                f"interface-mac-limit {IF_MAC_LIMIT}": rf"{vpls} interface-mac-limit {IF_MAC_LIMIT}$",
+                f"mac-table-aging-time {MAC_AGE}": rf"{vpls} mac-table-aging-time {MAC_AGE}$",
             })
+            self.check(task, cfg.strip() and not active(cfg, rf"{vpls} .*packet-action drop$"),
+                       f"{node}: frames above the limits are still forwarded", cfg)
 
     # ---- Task 1 ---------------------------------------------------------------------------
     def task1(self):
@@ -246,7 +251,7 @@ class Grader:
 
     # ---- Task 7 ---------------------------------------------------------------------------
     def task7(self):
-        print(f"\nTask 7: MAC table limit {MAC_LIMIT}")
+        print("\nTask 7: MAC table control (explanation not graded)")
         self.check_mac_limit(7)
         self.check_pings(7)
 

@@ -208,6 +208,38 @@ show security flow session destination-prefix 192.0.2.1
 | vR7 can't ping 172.20.20.1 from `C7-l3` | ge-0/0/6.0 not in the VRF, or its address configured in the master instance |
 | Pings to 192.0.2.1 fail, no flow session on CGNAT | The static route is in the master instance (`routing-options`), not in `C7-l3` |
 
+## Task 5: MAC limits in EVPN
+
+The instance is EVPN, so the statements are under `protocols evpn` instead of `protocols vpls`:
+
+```
+# vR1, vR8
+set routing-instances C7-evpn protocols evpn mac-table-size 2000
+set routing-instances C7-evpn protocols evpn mac-table-aging-time 1800
+set routing-instances C7-evpn protocols evpn interface ae0.900 interface-mac-limit 25
+set routing-instances C7-evpn protocols evpn interface ae0.900 interface-mac-limit packet-action drop
+```
+
+```
+# vR2, vR7
+set routing-instances C7-evpn protocols evpn mac-table-size 2000
+set routing-instances C7-evpn protocols evpn mac-table-aging-time 1800
+set routing-instances C7-evpn protocols evpn interface ae0.901 interface-mac-limit 25
+set routing-instances C7-evpn protocols evpn interface ae0.901 interface-mac-limit packet-action drop
+```
+
+* **Table size:** 2000 is above the default interface limit of 1024, so no instance-level `interface-mac-limit` is needed. Without `packet-action drop`, a full table doesn't block anyone: new MACs are forwarded but not learned, and not advertised as Type 2 routes.
+* **Interface limit:** it goes on the site's LAG unit with `packet-action drop`, so one site can't fill the EVPN tables of all PEs with Type 2 routes. Both PEs of an all-active site need the same limit. The CE's LAG hashes each flow to one of the two uplinks, so with a limit on one PE only, what happens to a new host depends on the uplink its frames take.
+* **Aging time:** the gateway `irb.700` keeps an ARP entry for 20 minutes (1200 seconds). With the default MAC aging of 300 seconds, a quiet host's MAC disappears while its ARP entry still exists. The PE then routes packets to a MAC it no longer knows, and floods them. With 1800 seconds the ARP entry expires first, and the ARP refresh keeps the MAC in the table.
+
+```
+show l2-learning instance detail C7-evpn
+show l2-learning interface
+```
+
+* `show l2-learning instance detail` lists a MAC limit of 2000 and `mac age: 1800000` (milliseconds).
+* `show l2-learning interface` lists a MAC limit of 25 and the flag `AD` (packet action drop) for the LAG unit.
+
 ## Final configuration
 
 Only the task configuration. The EVPN Layer 2 service is in `evpn-l2.j2`, and CGNAT in `cgnat.j2`.
@@ -230,6 +262,10 @@ set routing-instances C7-l3 vrf-target target:65000:701
 set routing-instances C7-l3 vrf-table-label
 set routing-instances C7-l3 protocols evpn ip-prefix-routes advertise direct-nexthop
 set routing-instances C7-l3 protocols evpn ip-prefix-routes export C7-t5-export
+set routing-instances C7-evpn protocols evpn mac-table-size 2000
+set routing-instances C7-evpn protocols evpn mac-table-aging-time 1800
+set routing-instances C7-evpn protocols evpn interface ae0.900 interface-mac-limit 25
+set routing-instances C7-evpn protocols evpn interface ae0.900 interface-mac-limit packet-action drop
 ```
 
 ```
@@ -250,6 +286,10 @@ set routing-instances C7-l3 vrf-target target:65000:701
 set routing-instances C7-l3 vrf-table-label
 set routing-instances C7-l3 protocols evpn ip-prefix-routes advertise direct-nexthop
 set routing-instances C7-l3 protocols evpn ip-prefix-routes export C7-t5-export
+set routing-instances C7-evpn protocols evpn mac-table-size 2000
+set routing-instances C7-evpn protocols evpn mac-table-aging-time 1800
+set routing-instances C7-evpn protocols evpn interface ae0.900 interface-mac-limit 25
+set routing-instances C7-evpn protocols evpn interface ae0.900 interface-mac-limit packet-action drop
 ```
 
 ```
@@ -270,6 +310,10 @@ set routing-instances C7-l3 vrf-target target:65000:701
 set routing-instances C7-l3 vrf-table-label
 set routing-instances C7-l3 protocols evpn ip-prefix-routes advertise direct-nexthop
 set routing-instances C7-l3 protocols evpn ip-prefix-routes export C7-t5-export
+set routing-instances C7-evpn protocols evpn mac-table-size 2000
+set routing-instances C7-evpn protocols evpn mac-table-aging-time 1800
+set routing-instances C7-evpn protocols evpn interface ae0.901 interface-mac-limit 25
+set routing-instances C7-evpn protocols evpn interface ae0.901 interface-mac-limit packet-action drop
 ```
 
 ```
@@ -293,4 +337,8 @@ set routing-instances C7-l3 protocols evpn ip-prefix-routes export C7-t5-export
 set interfaces ge-0/0/6 unit 0 family inet address 172.20.20.0/31
 set routing-instances C7-l3 interface ge-0/0/6.0
 set routing-instances C7-l3 routing-options static route 0.0.0.0/0 next-hop 172.20.20.1
+set routing-instances C7-evpn protocols evpn mac-table-size 2000
+set routing-instances C7-evpn protocols evpn mac-table-aging-time 1800
+set routing-instances C7-evpn protocols evpn interface ae0.901 interface-mac-limit 25
+set routing-instances C7-evpn protocols evpn interface ae0.901 interface-mac-limit packet-action drop
 ```

@@ -36,10 +36,10 @@ The lab runs IS-IS, LDP and iBGP (AS 65000) in the core, with vRR reflecting rou
 
 5. Test redundancy. Take vR7 out of C6 VPLS, confirm that vCE6-2 stays reachable through vR8, then restore vR7 and observe the switch back.
 
-6. Limit the MAC addresses of two C6 sites, each in a different way. When a limit is reached, frames from new source MAC addresses must be dropped, not flooded.
+6. Control the MAC table for each C6 site in a different way. When a limit is reached, frames from new source MAC addresses must be dropped, not flooded.
    - vCE6-2: allow 100 MAC addresses in each VLAN on its attachment circuits, on both PEs it connects to. Set no limit for the whole instance on vR7 or vR8, so the other sites are not affected.
    - vCE6-3: limit the whole C6 MAC table of its PE, vR2, to 200 entries.
-   - vCE6-1: set no MAC limit on vR1.
+   - vCE6-1: set no MAC limit on vR1, but remove MAC addresses from its C6 table after 600 seconds without traffic.
    - Explain what counts towards each of the two limits, and who is affected when it is reached.
 
 > [!IMPORTANT]
@@ -54,6 +54,8 @@ show vpls connections instance C6-vpls
 show vpls connections instance C6-vpls extensive
 show ldp database l2circuit session <PE loopback>
 show vpls mac-table instance C6-vpls
+show l2-learning instance detail C6-vpls
+show l2-learning interface
 show route forwarding-table family vpls
 ```
 

@@ -25,6 +25,7 @@ The lab runs IS-IS, LDP and iBGP (AS 65000) in the core, with vRR reflecting rou
    - Limit the `blue-vpls` MAC table to 16 entries and drop frames from new source MACs once the table is full. Find out whether any CE loses connectivity through vR8, and explain why.
    - Limit the vCE3-1 attachment circuit to 1 MAC address.
    - Raise the table size again, keep the drop action, and confirm that all CEs can ping each other.
+   - Remove MAC addresses from vR8's table after 60 seconds without traffic. Find out what vR8 does with a frame to a MAC address that has aged out.
 
 > [!IMPORTANT]
 > vMX has no tunnel services PIC. Configure `no-tunnel-services` in the VPLS instance, or the pseudowires will not come up.
@@ -36,6 +37,7 @@ show route table inet.3
 show vpls connections instance blue-vpls
 show vpls mac-table instance blue-vpls
 show vpls mac-table instance blue-vpls count
+show l2-learning instance detail blue-vpls
 show vpls statistics instance blue-vpls
 show firewall filter vce3-1-bum
 show route forwarding-table family vpls
@@ -61,6 +63,7 @@ show route forwarding-table family vpls
 > - Count how many MAC addresses vR8 has to learn for every CE to reach every other CE, then compare that with the limit.
 > - `clear vpls mac-table instance blue-vpls` resets the table, so you can repeat the test and watch how many MACs vR8 learns again.
 > - There are two kinds of limit: one for the whole instance and one per attachment circuit. Each has its own action for what happens once it's reached.
+> - The aging timer restarts with every frame from that MAC address. Stop all pings before you watch an entry disappear.
 
 # Grading
 
@@ -72,4 +75,4 @@ python3 grade.py --id <lab id> --task 3 4  # selected tasks
 python3 grade.py --id <lab id> -v          # include device output for failed checks
 ```
 
-Task 4 is graded on its end state: the raised table size, the drop action and the limit of 1 MAC address on vCE3-1's port. The 16-entry limit in between and the explanation are not graded. Task 3 is graded on its configuration: the grader doesn't generate BUM traffic.
+Task 4 is graded on its end state: the raised table size, the drop action, the limit of 1 MAC address on vCE3-1's port and the aging time. The 16-entry limit in between and the explanations are not graded. Task 3 is graded on its configuration: the grader doesn't generate BUM traffic.

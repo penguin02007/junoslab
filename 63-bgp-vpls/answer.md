@@ -252,24 +252,32 @@ commit
 * vR7 advertises site 2 again with local preference 65535, so it wins path selection and becomes the designated PE again. vR8 goes back to `LN`.
 * Unlike `revert-time` in the LDP VPLS lab, there is no wait: vR7 takes over as soon as its route is received.
 
-## Task 7: MAC limits
-
-By default, a VPLS instance can hold 512 MAC addresses, and frames from unknown source MACs are flooded once the table is full. `packet-action drop` drops them instead.
-
-The default per-interface limit (`interface-mac-limit`) is 1024, and Junos won't commit a per-interface limit larger than the table size, so both are set to 200.
+## Task 7: MAC table control on every PE
 
 ```
 # vR1, vR2, vR7, vR8
-set routing-instances C5-vpls protocols vpls mac-table-size 200
-set routing-instances C5-vpls protocols vpls mac-table-size packet-action drop
-set routing-instances C5-vpls protocols vpls interface-mac-limit 200
+set routing-instances C5-vpls protocols vpls mac-table-size 500
+set routing-instances C5-vpls protocols vpls interface-mac-limit 50
+set routing-instances C5-vpls protocols vpls mac-table-aging-time 120
 ```
+
+* `mac-table-size` counts every MAC in the instance on this PE, from the attachment circuits and the pseudowires. The default is 5120.
+* `interface-mac-limit` at instance level is the default for each attachment circuit, so ge-0/0/5.600 and ge-0/0/5.601 can have 50 MACs each. The default is 1024. Junos won't commit an interface limit larger than the table, so with a table of 500 this statement is needed in any case.
+* `mac-table-aging-time` counts from the last frame received from a MAC. When it runs out, the PE removes the MAC, and floods frames to that host until it sends again. The default is 300 seconds.
+
+**No `packet-action`:** by default, a frame from a new source MAC is still forwarded when a limit is reached, only the MAC isn't learned. The limit protects the table, not the network. With `packet-action drop`, as in labs 61 and 62, it also blocks the new hosts.
+
+**Replies to a host that wasn't learned:** the PE has no entry for the host, so the replies are unknown unicast, and the PE floods them to all of its attachment circuits in that VLAN. The host stays reachable, but the other hosts there also see its traffic. A PE that did learn the MAC over a pseudowire doesn't have to flood.
 
 ```
 show vpls mac-table instance C5-vpls count
+show l2-learning instance detail C5-vpls
+show l2-learning interface
 ```
 
-The count stays well under 200 (one MAC per CE per VLAN), so all pings from Task 4 still succeed.
+* `show l2-learning instance detail` lists a MAC limit of 500 and `mac age: 120000` (milliseconds).
+* `show l2-learning interface` lists a MAC limit of 50 for both units of ge-0/0/5, without the flag `AD` (packet action drop). The `lsi` interfaces of the pseudowires have no limit.
+* The counts stay well under the limits, so all pings from Task 4 still succeed.
 
 ## Final configuration
 
@@ -291,9 +299,9 @@ set routing-instances C5-vpls route-distinguisher 172.16.0.1:600
 set routing-instances C5-vpls vrf-target target:65000:600
 set routing-instances C5-vpls protocols vpls no-tunnel-services
 set routing-instances C5-vpls protocols vpls site-range 8
-set routing-instances C5-vpls protocols vpls mac-table-size 200
-set routing-instances C5-vpls protocols vpls mac-table-size packet-action drop
-set routing-instances C5-vpls protocols vpls interface-mac-limit 200
+set routing-instances C5-vpls protocols vpls mac-table-size 500
+set routing-instances C5-vpls protocols vpls interface-mac-limit 50
+set routing-instances C5-vpls protocols vpls mac-table-aging-time 120
 set routing-instances C5-vpls protocols vpls site S1 site-identifier 1
 ```
 
@@ -315,9 +323,9 @@ set routing-instances C5-vpls route-distinguisher 172.16.0.2:600
 set routing-instances C5-vpls vrf-target target:65000:600
 set routing-instances C5-vpls protocols vpls no-tunnel-services
 set routing-instances C5-vpls protocols vpls site-range 8
-set routing-instances C5-vpls protocols vpls mac-table-size 200
-set routing-instances C5-vpls protocols vpls mac-table-size packet-action drop
-set routing-instances C5-vpls protocols vpls interface-mac-limit 200
+set routing-instances C5-vpls protocols vpls mac-table-size 500
+set routing-instances C5-vpls protocols vpls interface-mac-limit 50
+set routing-instances C5-vpls protocols vpls mac-table-aging-time 120
 set routing-instances C5-vpls protocols vpls site S3 site-identifier 3
 ```
 
@@ -339,9 +347,9 @@ set routing-instances C5-vpls route-distinguisher 172.16.0.7:600
 set routing-instances C5-vpls vrf-target target:65000:600
 set routing-instances C5-vpls protocols vpls no-tunnel-services
 set routing-instances C5-vpls protocols vpls site-range 8
-set routing-instances C5-vpls protocols vpls mac-table-size 200
-set routing-instances C5-vpls protocols vpls mac-table-size packet-action drop
-set routing-instances C5-vpls protocols vpls interface-mac-limit 200
+set routing-instances C5-vpls protocols vpls mac-table-size 500
+set routing-instances C5-vpls protocols vpls interface-mac-limit 50
+set routing-instances C5-vpls protocols vpls mac-table-aging-time 120
 set routing-instances C5-vpls protocols vpls site S2 site-identifier 2
 set routing-instances C5-vpls protocols vpls site S2 multi-homing
 set routing-instances C5-vpls protocols vpls site S2 site-preference primary
@@ -365,9 +373,9 @@ set routing-instances C5-vpls route-distinguisher 172.16.0.8:600
 set routing-instances C5-vpls vrf-target target:65000:600
 set routing-instances C5-vpls protocols vpls no-tunnel-services
 set routing-instances C5-vpls protocols vpls site-range 8
-set routing-instances C5-vpls protocols vpls mac-table-size 200
-set routing-instances C5-vpls protocols vpls mac-table-size packet-action drop
-set routing-instances C5-vpls protocols vpls interface-mac-limit 200
+set routing-instances C5-vpls protocols vpls mac-table-size 500
+set routing-instances C5-vpls protocols vpls interface-mac-limit 50
+set routing-instances C5-vpls protocols vpls mac-table-aging-time 120
 set routing-instances C5-vpls protocols vpls site S2 site-identifier 2
 set routing-instances C5-vpls protocols vpls site S2 multi-homing
 set routing-instances C5-vpls protocols vpls site S2 site-preference backup

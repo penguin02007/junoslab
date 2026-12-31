@@ -26,6 +26,7 @@ PE_IFD = "ge-0/0/5"
 INSTANCE, VPLS_ID = "C6-vpls", 700
 S2_MAC_LIMIT = 100  # vce6-2: per attachment circuit unit on S2_PES
 S3_PE, S3_TABLE_SIZE = "vr2", 200  # vce6-3: MAC table of the instance on its PE
+S1_PE, S1_MAC_AGE = "vr1", 600  # vce6-1: aging time, no limit
 VLANS = {700: "10.6.70", 701: "10.6.71"}
 CES = {"vce6-1": 1, "vce6-2": 2, "vce6-3": 3}  # CE -> host address in each VLAN
 # PE -> {neighbor: pseudowire status while vr7 is in service}
@@ -143,7 +144,7 @@ class Grader:
         self.check(task, cfg.strip() and not active(cfg, r"^set protocols [rmv]?stp( |$)"), f"{node}: no spanning tree", cfg)
 
     def check_mac_limit(self, task):
-        """vce6-2: interface limits on vr7 and vr8. vce6-3: table size on vr2. Nothing else is limited."""
+        """vce6-2: interface limits on vr7 and vr8. vce6-3: table size on vr2. vce6-1: aging time on vr1."""
         self.lab.prefetch([(n, f"show configuration routing-instances {INSTANCE} | display set") for n in PES])
         vpls = rf"^set routing-instances {INSTANCE} protocols vpls"
         for node in S2_PES:
@@ -161,9 +162,11 @@ class Grader:
                    f"{S3_PE}: MAC table limited to {S3_TABLE_SIZE} entries", cfg)
         self.check(task, active(cfg, rf"{vpls} mac-table-size (\d+ )?packet-action drop$"),
                    f"{S3_PE}: drops new MACs when the table is full", cfg)
-        cfg = self.config("vr1", f"routing-instances {INSTANCE}")
+        cfg = self.config(S1_PE, f"routing-instances {INSTANCE}")
         self.check(task, cfg.strip() and not active(cfg, rf"{vpls} .*?(mac-table-size|interface-mac-limit)( |$)"),
-                   "vr1: no MAC limit", cfg)
+                   f"{S1_PE}: no MAC limit", cfg)
+        self.check(task, active(cfg, rf"{vpls} mac-table-aging-time {S1_MAC_AGE}$"),
+                   f"{S1_PE}: MAC addresses age out after {S1_MAC_AGE} seconds", cfg)
 
     # ---- Task 1 ---------------------------------------------------------------------------
     def task1(self):
@@ -240,7 +243,7 @@ class Grader:
 
     # ---- Task 6 ---------------------------------------------------------------------------
     def task6(self):
-        print("\nTask 6: MAC limits for vce6-2 and vce6-3 (explanation not graded)")
+        print("\nTask 6: MAC table control for each site (explanation not graded)")
         self.check_mac_limit(6)
         self.check_pings(6)
 
