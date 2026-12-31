@@ -8,7 +8,7 @@
 | vR8 | 172.16.0.8 | ge-0/0/5       | S2 backup  | 172.16.0.1, 172.16.0.2                                |
 
 > [!NOTE]
-> Validated on 2026-12-30 with netlab 26.09 and vJunos-router 23.4R2-S2.1: on a fresh lab `grade.py` passed 8 of 79 checks; after the final configuration below was pushed, it passed all 79 checks. Task 5 (redundancy test) wasn't repeated in this run. Labels, MACs and timers will differ in your lab.
+> Validated on 2026-12-31 with netlab 26.09 and vJunos-router 23.4R2-S2.1: on a fresh lab `grade.py` passed 4 of 89 checks; after the final configuration below was pushed, it passed all 89 checks. The Task 6 limit was also tested with traffic. Task 5 (redundancy test) wasn't repeated in this run. Labels, MACs and timers will differ in your lab.
 
 ## Task 1: Verify underlay
 
@@ -238,19 +238,23 @@ Each statement has a different scope:
 | Statement under `protocols vpls` | Counts | Who is affected when it is reached |
 |---|---|---|
 | `mac-table-size` | every MAC in the instance, from the attachment circuits and the pseudowires | every site: 100 hosts behind vCE6-2 would fill the table, and new hosts at S1 and S3 would be dropped too |
-| `interface-mac-limit` | each interface of the instance separately | any interface that reaches the limit, not only the ones to vCE6-2 |
+| `interface-mac-limit` | each interface separately, as the default for interfaces without a limit of their own | any attachment circuit that reaches the limit, not only the ones to vCE6-2 |
 | `interface <name> interface-mac-limit` | that interface only | only new MACs that arrive on that interface |
 
 * `packet-action drop` drops frames from a new source MAC once the limit is reached. Without it the frames are still forwarded, but the MAC isn't learned. MACs that are already in the table keep working in both cases.
 * Each unit carries one VLAN, so the limit is 100 MACs for VLAN 700 and 100 for VLAN 701.
 * vR8 needs the same limit as vR7, or vCE6-2 is unlimited after a switch to the backup.
+* vCE6-2 bridges its two uplinks, so vR8 can also learn MACs of S1 and S3 on ge-0/0/5 while it is the backup. They count towards its limit.
 
 ```
 show vpls mac-table instance C6-vpls
 show vpls mac-table instance C6-vpls count
+show l2-learning interface
 ```
 
-The counts stay well under 100, so all pings from Task 3 still succeed.
+On vR7 and vR8, `show l2-learning interface` lists a MAC limit of 100 and the flag `AD` (packet action drop) for ge-0/0/5.700 and ge-0/0/5.701. The counts stay well under 100, so all pings from Task 3 still succeed.
+
+To see the limit work, set it to 1 for ge-0/0/5.700 on vR7 and vR8 and let vCE6-2 send from a second MAC in VLAN 700. In the validation run, pings from the new MAC failed, while vCE6-2 on VLAN 701 and the pings between vCE6-1 and vCE6-3 still worked.
 
 | Symptom | Cause |
 |---|---|
